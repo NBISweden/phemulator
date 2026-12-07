@@ -8,10 +8,10 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-RUN Rscript -e 'install.packages(c("shiny","tidyverse","kableExtra"))'
+RUN Rscript -e 'install.packages(c("shiny","ggplot2","kableExtra","jsonlite"))'
 
 # Build from the checked-out source (i.e. the tagged commit), not from a fresh git clone.
-COPY app.R /srv/shiny-server/app/app.R
+COPY shiny/ /srv/shiny-server/app/
 RUN chown -R shiny:shiny /srv/shiny-server/app
 
 EXPOSE 8787

@@ -28,17 +28,28 @@ work, e.g.:
 * you can use your simulated phenotypes to evaluate different association models using, e.g. an excellent [rvtests](http://zhanxw.github.io/rvtests/#input-files) tool
 
 
-## Containerized Shiny app
+## Parameter explorer (Shiny app)
 
-You need to have [Docker](https://docker.com) installed on your machine. Next, in Terminal you execute: 
+The app in `shiny/` previews the additive model for a chosen set of parameters: how many rare and common causal variants, their effect-size distributions, noise or a target heritability (`h2`), and an optional binary trait. It plots the simulated phenotypes, effects, noise and the variance explained across repeated simulations. Its model mirrors the command-line tool (`shiny/R/model.R`), and it exports the parameters as a config file for it:
+
+1. Tune the parameters in the app.
+2. Press **Download phemulator_config.json** (the page also shows the config and the matching command line).
+3. Run `phemulator --config phemulator_config.json --bgen_file_path <genotypes.bgen> --bed_regions_path <regions.bed> --my_chr <chr> --out results/`.
+
+The preview draws genotypes at one typical MAF per variant class; the command-line tool uses the real variants of your regions, so the exact numbers will differ. The random seed in the app only fixes the preview and is not exported.
+
+Run it with Docker (build locally; the `v1.0.0` image on Docker Hub predates this app):
+
+```bash
+docker build -t phemulator-explorer .
+docker run --rm -p 8787:8787 phemulator-explorer
 ```
-docker run --rm -p 8787:8787 nbisweden/phemulator:v1.0.0
+
+then open `http://localhost:8787`. Or run it directly from R (needs `shiny`, `ggplot2`, `kableExtra`, `jsonlite`):
+
+```r
+shiny::runApp("shiny")
 ```
-
-then go to your browser and type `http://0.0.0.0:8787` 
-Now, you can play with parameters and select your simulation parameters.
-
-![](assets/phemulator.png?raw=true)
 
 ## Phemulator command-line tool
 
@@ -120,6 +131,7 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
 | `--out` | `./out` | Output directory (created if missing). |
 | `--version` | | Print the version. |
+| `--config` | none | JSON file with any of the settings above (same names). Command-line options override it. The Shiny explorer exports such a file, and the `settings` block of any phemulator output `.json` works too, so a run can be reproduced with `phemulator --config out/<name>.json`. |
 
 ## Python API <a name="python-api"></a>
 
@@ -146,8 +158,9 @@ Have a look at the example in `data/` and its `README` to better understand the 
 pip install -e ".[test]"
 pytest          # ~40 tests, a few seconds; uses a synthetic BGEN written on the fly
 pip install ruff && ruff check .
+Rscript shiny/tests/test_model.R   # Shiny explorer: model, config export and (if installed) the app
 ```
 
-The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). CI (`.github/workflows/ci.yml`) runs them on Python 3.9, 3.11 and 3.13, lints with ruff and builds the Docker image on every push and pull request.
+The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). `tests/data/shiny_default_config.json` is the contract between the two halves: the R tests check that the explorer still exports exactly this file, and the Python tests run it through `phemulator --config`. CI (`.github/workflows/ci.yml`) runs the Python tests on 3.9, 3.11 and 3.13, the R model tests, ruff, and builds the Docker image on every push and pull request.
 
 Note: since version 2.0 the noise term is drawn per individual (earlier versions added one value to everyone), the allele flip is fixed, and the `.json` file is real JSON, so results are not comparable with earlier versions.
