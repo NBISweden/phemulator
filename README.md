@@ -30,7 +30,11 @@ work, e.g.:
 
 ## Parameter explorer (Shiny app)
 
-The app in `shiny/` previews the additive model for a chosen set of parameters: how many rare and common causal variants, their effect-size distributions, noise or a target heritability (`h2`), and an optional binary trait. It plots the simulated phenotypes, effects, noise and the variance explained across repeated simulations. Its model mirrors the command-line tool (`shiny/R/model.R`), and it exports the parameters as a config file for it:
+The app in `shiny/` previews the additive model for a chosen set of parameters: how many rare and common causal variants, their effect-size distributions, noise or a target heritability (`h2`), and an optional binary trait. It plots the simulated phenotypes, effects, noise and the variance explained across repeated simulations. Its model mirrors the command-line tool (`shiny/R/model.R`), and it exports the parameters as a config file for it.
+
+![Phemulator parameter explorer](assets/phemulator.png?raw=true)
+
+Workflow:
 
 1. Tune the parameters in the app.
 2. Press **Download phemulator_config.json** (the page also shows the config and the matching command line).
