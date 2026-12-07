@@ -1,4 +1,5 @@
-[![build](https://github.com/NBISweden/phemulator/actions/workflows/main.yml/badge.svg)](https://github.com/NBISweden/phemulator/actions/workflows/main.yml)
+[![ci](https://github.com/NBISweden/phemulator/actions/workflows/ci.yml/badge.svg)](https://github.com/NBISweden/phemulator/actions/workflows/ci.yml)
+[![docker](https://github.com/NBISweden/phemulator/actions/workflows/main.yml/badge.svg)](https://github.com/NBISweden/phemulator/actions/workflows/main.yml)
 
 # phemulator
 
@@ -18,9 +19,9 @@ work, e.g.:
 * Kierczak, M., Rafati, N., Höglund, J. et al. Contribution of rare whole-genome sequencing variants to plasma protein levels and the missing heritability. Nat Commun 13, 2532 (2022). [https://doi.org/10.1038/s41467-022-30208-8](https://doi.org/10.1038/s41467-022-30208-8)
 
 ## What Phemulator can do for me?
-* you need you genotypes for a number of individuals in bgen-1.2 8-bit format.
+* you need your genotypes for a number of individuals in bgen-1.2 8-bit format.
 * you need a number of regions, e.g. CDS defined in a bed file.
-* you next can run our conteinerized Shiny app that will help you selecting simulation parameters,
+* you next can run our containerized Shiny app that will help you select simulation parameters,
 * you decide how many common and how many rare alleles in a region (e.g. CDS) contribute to phenotype and how much (effect size),
 * based on this, the tool scans your genomes region by region and if there are enough common/rare variants, it simulates phenotype
 * if you run a number of simulations, all parameters and outputs will be saved as json/csv
@@ -34,97 +35,119 @@ You need to have [Docker](https://docker.com) installed on your machine. Next, i
 docker run --rm -p 8787:8787 nbisweden/phemulator:v1.0.0
 ```
 
-than go to browser and type `http://0.0.0.0:8787` 
+then go to your browser and type `http://0.0.0.0:8787` 
 Now, you can play with parameters and select your simulation parameters.
 
 ![](assets/phemulator.png?raw=true)
 
-## Simulation Tool User Documentation phemulator.py
+## Phemulator command-line tool
 
-## Introduction
+Phemulator simulates phenotypes on top of real genotypes. You choose how many rare and common causal variants to draw from a genomic region (e.g. a CDS), their effect-size distributions, and the noise; the tool writes the simulated phenotypes together with the ground truth (which variants, which effects). The additive model is
 
-The Phemulator Simulation Tool is a Python script designed for simulating phenotypes based on genetic variants and user-defined settings. This documentation will guide you through the usage of the tool, its features, and how to customize the simulation.
+`y = sum_k(beta_k * g_k) + e`
+
+where `g_k` is the 0/1/2 genotype of causal variant `k`. With `--h2` the genetic value is standardised and scaled so the causal variants explain exactly that fraction of the variance. With `--prevalence` the trait becomes binary (liability threshold model).
 
 ## Table of Contents
 
 - [Installation](#installation)
+- [Quick start](#quick-start)
 - [Usage](#usage)
 - [Command-Line Arguments](#command-line-arguments)
-- [Settings Configuration](#settings-configuration)
+- [Python API](#python-api)
 - [Output](#output)
+- [Development and tests](#development-and-tests)
 
 ## Installation <a name="installation"></a>
 
-Before you can use the tool, you need to make sure you have the required dependencies installed:
-
-- Python (3.6 or higher)
-- PyBGEN
-- NumPy
-- Pandas
-
-You can install the required Python packages using `pip`:
+Requires Python 3.9 or newer.
 
 ```bash
-pip install pybgen numpy pandas
+git clone https://github.com/NBISweden/phemulator.git
+cd phemulator
+pip install .
+phemulator --help
 ```
+
+This installs NumPy, pandas and [PyBGEN](https://github.com/lemieuxl/pybgen). The input genotypes must be BGEN 1.2 with 8-bit probabilities; `data/convert.sh` shows how to convert PLINK files with `plink2`.
+
+## Quick start <a name="quick-start"></a>
+
+The repository ships a tiny synthetic dataset (50 individuals, 38 variants, three regions) so you can try the tool immediately:
+
+```bash
+phemulator --bgen_file_path examples/toy.bgen --bed_regions_path examples/toy.bed \
+           --my_chr all --h2 0.3 --seed 1 --out out/
+```
+
+`REG_A` and `REG_C` have enough rare and common variants to be eligible; `REG_B` has only common variants and is skipped. `examples/toy_data.py` regenerates the files. `python -m phemulator ...` works as well as the `phemulator` command.
 
 ## Usage <a name="usage"></a>
 
-To use the Phemulator Simulation Tool, follow these steps:
-
-1. Open your terminal or command prompt.
-
-2. Navigate to the directory containing the `phemulator.py` script.
-
-3. Run the script with the desired command-line arguments (explained below).
-
-For example:
-
 ```bash
-python phemulator.py --name my_simulation --bed_regions_path my_regions.bed --bgen_file_path my_data.bgen
+phemulator --bgen_file_path my_data.bgen --bed_regions_path my_regions.bed \
+           --my_chr 1 --num_rare 2 --num_common 1 --num_sim 10 --seed 42 --out results/
 ```
 
-The tool will start the simulation based on the provided settings and input data.
+The BED file has four tab-separated columns: chromosome, start, stop, region name. Only regions with at least `--num_rare` rare and `--num_common` common variants are eligible. Each simulation draws one eligible region at random (with replacement).
+
+Examples:
+
+```bash
+# Quantitative trait where the causal variants explain 30% of the variance
+phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --seed 1
+
+# Binary trait with 10% prevalence
+phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 --seed 1
+```
 
 ## Command-Line Arguments <a name="command-line-arguments"></a>
 
-The Simulation Tool accepts several command-line arguments to customize the simulation. Here are the available options:
+| Argument | Default | Description |
+|---|---|---|
+| `--bgen_file_path` | required | BGEN file (version 1.2, 8-bit). |
+| `--bed_regions_path` | `data/cds_test.bed` | BED file with candidate regions. |
+| `--my_chr` | `1` | Chromosome of interest, or `all`. |
+| `--name` | autogenerated | Name of the simulation, used for output file names. |
+| `--threshold` | `0.05` | MAF at or below which a variant is rare, above which it is common. Monomorphic variants are never used. |
+| `--num_rare` / `--num_common` | `2` / `1` | Number of causal rare / common variants per simulation. |
+| `--rare_eff_mean` / `--rare_eff_std_dev` | `2` / `0.3` | Effect-size distribution of rare variants (normal). |
+| `--common_eff_mean` / `--common_eff_std_dev` | `0.3` / `0.01` | Effect-size distribution of common variants (normal). |
+| `--err_mean` / `--err_sd` | `0.05` / `0.01` | Per-individual noise distribution. Ignored with `--h2`. |
+| `--h2` | off | Target variance explained (0-1). Rescales effects (reported as `eff_scaled`); noise variance becomes `1 - h2`. |
+| `--prevalence` | off | Make the trait binary: the top fraction of individuals by liability are cases. |
+| `--num_sim` | `1` | Number of simulated phenotypes. |
+| `--seed` | none | Random seed; the same seed and inputs give identical output. |
+| `--out` | `./out` | Output directory (created if missing). |
+| `--version` | | Print the version. |
 
-- `--name`: Name of the simulation (default: an autogenerated name).
-- `--bed_regions_path`: Path to the BED file containing region data (default: "cds_test.bed").
-- `--bgen_file_path`: Path to the BGEN file (default: "Rum_recoded_repos_norel_rnd3000_chr22.bgen").
-- `--threshold`: Threshold for MAF (Minor Allele Frequency) distinguishing rare vs. common variants (default: 0.05).
-- `--my_chr`: Chromosome of interest (default: "1").
-- `--num_common`: Number of common variants for simulation (default: 1).
-- `--num_rare`: Number of rare variants for simulation (default: 2).
-- `--rare_eff_mean`: Mean effect size for rare variants (default: 2).
-- `--rare_eff_std_dev`: Standard deviation of effect size for rare variants (default: 0.3).
-- `--common_eff_mean`: Mean effect size for common variants (default: 0.3).
-- `--common_eff_std_dev`: Standard deviation of effect size for common variants (default: 0.01).
-- `--err_mean`: Mean for the error term in phenotype simulation (default: 0.05).
-- `--err_sd`: Standard deviation for the error term in phenotype simulation (default: 0.01).
-- `--num_sim`: Number of simulations to perform (default: 1).
-- `--out`: Path to where the output should be saved (default: "./out").
-
-## Settings Configuration <a name="settings-configuration"></a>
-
-Settings can also be configured directly within the script using the `SettingsSingleton` class. You can modify the default settings in the `init_settings` method of the `SettingsSingleton` class.
+## Python API <a name="python-api"></a>
 
 ```python
-# Example of modifying settings
-S.threshold = 0.1
-S.num_common = 2
-S.num_rare = 3
+from phemulator.settings import Settings
+from phemulator.cli import run
+
+run(Settings(bgen_file_path="my_data.bgen", my_chr="all", h2=0.3, seed=1))
 ```
 
 ## Output <a name="output"></a>
 
-The tool will generate output files including:
+Three files are written to `--out`:
 
-- JSON files containing region information and variants data.
-- A CSV file containing simulated phenotype data.
-- You can find these files in the specified output directory.
+- `<name>.json`: valid JSON with the tool version, all settings (including the seed), and for each simulation the region, the causal variants (position, type, MAF, effect and, with `--h2`, scaled effect) and the phenotype mean and standard deviation.
+- `phenotypes_<name>.csv`: `IID` plus one column `y_<i>` per simulation. Binary traits are coded 0/1.
+- `<name>.pheno`: the same phenotypes as a tab-separated PLINK2 phenotype file (`#IID` header). Binary traits are coded 1 = control, 2 = case.
 
-Have a look at our example inside the `data/` and follow `README` to better understand the output.
+Have a look at the example in `data/` and its `README` to better understand the output.
 
-That's it! You can use the Phemulator Simulation Tool to generate simulated phenotypes based on your genetic data and custom settings.
+## Development and tests <a name="development-and-tests"></a>
+
+```bash
+pip install -e ".[test]"
+pytest          # ~40 tests, a few seconds; uses a synthetic BGEN written on the fly
+pip install ruff && ruff check .
+```
+
+The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). CI (`.github/workflows/ci.yml`) runs them on Python 3.9, 3.11 and 3.13, lints with ruff and builds the Docker image on every push and pull request.
+
+Note: since version 2.0 the noise term is drawn per individual (earlier versions added one value to everyone), the allele flip is fixed, and the `.json` file is real JSON, so results are not comparable with earlier versions.
