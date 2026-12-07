@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phemulator"
+dynamic = ["version"]
+description = "Simulate phenotypes (common and rare causal variants) on real genotype data"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "GPL-3.0-only" }
+authors = [{ name = "Marcin Kierczak" }]
+dependencies = ["numpy>=1.22", "pandas>=1.5", "pybgen>=0.7"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+phemulator = "phemulator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "phemulator.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # raised inside pybgen with NumPy >= 2.5; not ours to fix
+    "ignore:Setting the shape on a NumPy array:DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 110
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]

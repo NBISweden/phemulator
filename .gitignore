@@ -39,3 +39,9 @@ vignettes/*.pdf
 .Renviron
 data/Rum*
 data/plink*
+
+# phemulator outputs / python
+out/
+__pycache__/
+*.pyc
+dist/
