@@ -1,0 +1,12 @@
+{
+  "threshold": 0.05,
+  "num_common": 1,
+  "num_rare": 2,
+  "rare_eff_mean": 2,
+  "rare_eff_std_dev": 0.3,
+  "common_eff_mean": 0.3,
+  "common_eff_std_dev": 0.01,
+  "err_mean": 0.05,
+  "err_sd": 0.01,
+  "num_sim": 30
+}

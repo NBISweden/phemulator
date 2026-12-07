@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import fields
 from datetime import datetime
 
 import numpy as np
@@ -21,7 +22,11 @@ def build_parser():
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--name", default=d.name, help="Name of the simulation.")
     p.add_argument("--bed_regions_path", default=d.bed_regions_path, help="Path to the BED file.")
-    p.add_argument("--bgen_file_path", required=True, help="Path to the BGEN file.")
+    p.add_argument("--config", help="JSON file with settings (same names as the options below). "
+                   "Command-line options override it. A phemulator output .json can be used as is "
+                   "to reproduce a run. The Shiny explorer exports such a file.")
+    p.add_argument("--bgen_file_path", default=d.bgen_file_path,
+                   help="Path to the BGEN file (required, here or in --config).")
     p.add_argument("--threshold", type=float, default=d.threshold, help="MAF threshold rare vs. common.")
     p.add_argument("--my_chr", default=d.my_chr, help='Chromosome of interest or "all".')
     p.add_argument("--num_common", type=int, default=d.num_common, help="Common causal variants.")
@@ -40,6 +45,35 @@ def build_parser():
     p.add_argument("--prevalence", type=float, default=d.prevalence,
                    help="Make the trait binary: this fraction of individuals (top liability) are cases.")
     return p
+
+
+def load_config(path):
+    """Read settings from JSON: a flat object, or a phemulator output file (its "settings" block)."""
+    with open(path) as fh:
+        cfg = json.load(fh)
+    if isinstance(cfg, dict) and isinstance(cfg.get("settings"), dict):
+        cfg = cfg["settings"]
+    if not isinstance(cfg, dict):
+        raise ValueError("expected a JSON object")
+    unknown = sorted(set(cfg) - {f.name for f in fields(Settings)})
+    if unknown:
+        raise ValueError("unknown setting(s): " + ", ".join(unknown))
+    return cfg
+
+
+def apply_config(parser, cfg):
+    """Use ``cfg`` as parser defaults (so explicit command-line options win), type-checked."""
+    types = {a.dest: a.type for a in parser._actions}
+    for key, value in cfg.items():
+        convert = types.get(key)
+        if value is not None and convert is not None:
+            if convert is int and isinstance(value, float) and not value.is_integer():
+                parser.error(f"--config: {key} must be an integer, got {value}")
+            try:
+                cfg[key] = convert(value)
+            except (TypeError, ValueError):
+                parser.error(f"--config: invalid value for {key}: {value!r}")
+    parser.set_defaults(**cfg)
 
 
 def write_pheno(path, phenos, binary):
@@ -94,7 +128,19 @@ def run(S):
 
 def main(argv=None):
     parser = build_parser()
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config")
+    config_path = pre.parse_known_args(argv)[0].config
+    if config_path:
+        try:
+            cfg = load_config(config_path)
+        except (OSError, ValueError) as e:  # ValueError includes JSON syntax errors
+            parser.error(f"--config {config_path}: {e}")
+        apply_config(parser, cfg)
     args = parser.parse_args(argv)
+    if not args.bgen_file_path:
+        parser.error("--bgen_file_path is required (on the command line or in --config)")
+    del args.config
     for label in ("h2", "prevalence"):
         val = getattr(args, label)
         if val is not None and not 0 < val < 1:
