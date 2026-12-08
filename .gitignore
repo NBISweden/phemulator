@@ -51,3 +51,4 @@ dist/
 assets/screenshot-*.png
 workflows/results/raw/
 workflows/results/cohort/
+workflows/results/*/raw/

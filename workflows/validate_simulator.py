@@ -39,7 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "src"))
 import toy_data  # noqa: E402  (BGEN writer)
 from phemulator import cli  # noqa: E402
 from phemulator.settings import Settings  # noqa: E402
-from phemulator.simulate import fix_gt  # noqa: E402
+from phemulator.simulate import fix_gt, variant_position  # noqa: E402
 
 SCENARIOS = {            # name: (num_rare, num_common)
     "mixed": (1, 2),
@@ -84,18 +84,36 @@ def make_cohort(outdir, n=2000, n_blocks=60, block_size=10, rho=0.5, seed=7):
     return bgen, bed_path
 
 
-def load_genotypes(bgen_path):
-    """All variants as a (variants x samples) matrix of 0/1/2 (alt-allele orientation as in
-    phemulator, i.e. after ``fix_gt``), with names and samples."""
+def load_genotypes(bgen_path, chrom="all"):
+    """Genotypes as a (variants x samples) int8 matrix of 0/1/2, oriented as phemulator sees
+    them (after ``fix_gt``), plus variant names, chromosomes, positions and sample ids."""
     from pybgen import PyBGEN
-    names, rows = [], []
+    names, chroms, pos, rows = [], [], [], []
     with PyBGEN(bgen_path) as bgen:
         samples = list(bgen.samples)
-        for variant in bgen.iter_variants():
-            info, gt = variant
+        it = (bgen.iter_variants() if chrom == "all"
+              else bgen.iter_variants_in_region(str(chrom), 0, 10 ** 10))
+        for info, gt in it:
             names.append(info.name)
-            rows.append(fix_gt(gt))
-    return np.array(rows, dtype=float), names, samples
+            chroms.append(str(info.chrom))
+            pos.append(variant_position(info))
+            rows.append(fix_gt(gt).astype(np.int8))
+    return np.array(rows), names, np.array(chroms), np.array(pos, dtype=float), samples
+
+
+def make_windows(chroms, pos, width, path):
+    """BED file tiling every chromosome with windows of ``width`` bp (only windows that
+    contain variants); used when real data come without a regions file."""
+    rows = []
+    for c in dict.fromkeys(chroms):
+        p = pos[chroms == c]
+        p = p[~np.isnan(p)]
+        for start in range(int(p.min()) // width * width, int(p.max()) + 1, width):
+            if ((p >= start) & (p < start + width)).sum() >= 3:
+                rows.append((c, start, start + width, f"{c}_{start}"))
+    with open(path, "w") as fh:
+        fh.writelines("\t".join(map(str, r)) + "\n" for r in rows)
+    return path
 
 
 # --------------------------------------------------------------------------- stats
@@ -126,7 +144,7 @@ def bonferroni(m, alpha=0.05):
 
 
 # --------------------------------------------------------------------------- one scenario
-def run_scenario(name, h2, num_rare, num_common, geno, names, bgen, bed, args, seed):
+def run_scenario(name, h2, num_rare, num_common, geno, names, chroms, pos, bgen, bed, args, seed):
     index = {v: i for i, v in enumerate(names)}
     S = Settings(bgen_file_path=bgen, bed_regions_path=bed, my_chr=args.chr, h2=h2,
                  num_rare=num_rare, num_common=num_common, num_sim=args.n_sim, seed=seed,
@@ -155,8 +173,9 @@ def run_scenario(name, h2, num_rare, num_common, geno, names, bgen, bed, args, s
         coef = np.linalg.lstsq(X, Y[:, k], rcond=None)[0][1:]
         gval = X[:, 1:] @ v["eff_scaled"].to_numpy()
         realised.append(np.corrcoef(gval, Y[:, k])[0, 1] ** 2)
-        region = [i for i, nm in enumerate(names)
-                  if nm.split("_")[0] == v["variant_name"].iloc[0].split("_")[0]]
+        reg = sim["region"]
+        region = np.where((chroms == str(reg["chromosome"])) & (pos >= reg["start"])
+                          & (pos <= reg["stop"]))[0]
         best = region[int(np.argmin(p[region, k]))]
         locus_hit = (p[best, k] < alpha) and (best in idx or
                                               np.max(np.abs(corr[best, idx])) >= LD_R)
@@ -183,7 +202,9 @@ def run_scenario(name, h2, num_rare, num_common, geno, names, bgen, bed, args, s
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bgen", help="BGEN file (default: a synthetic cohort is generated)")
-    ap.add_argument("--bed", help="BED regions for --bgen")
+    ap.add_argument("--bed", help="BED regions for --bgen (default: tile the data in windows)")
+    ap.add_argument("--window-mb", type=float, default=1.0,
+                    help="window size in Mb when --bed is not given")
     ap.add_argument("--chr", default="all", help="chromosome (default: all)")
     ap.add_argument("--n-sim", type=int, default=200, help="phenotypes per scenario")
     ap.add_argument("--seed", type=int, default=2024)
@@ -196,13 +217,17 @@ def main(argv=None):
         bgen, bed = args.bgen, args.bed
     else:
         bgen, bed = make_cohort(os.path.join(args.outdir, "cohort"), n=args.n_samples)
-    geno, names, samples = load_genotypes(bgen)
+    geno, names, chroms, pos, samples = load_genotypes(bgen, args.chr)
+    if not bed:
+        bed = make_windows(chroms, pos, int(args.window_mb * 1e6),
+                           os.path.join(args.outdir, "windows.bed"))
+    geno = geno.astype(np.float32)
     print(f"Cohort: {geno.shape[1]} samples, {geno.shape[0]} variants")
 
     tables = []
     for si, (name, (nr, nc)) in enumerate(SCENARIOS.items()):
         for hi, h2 in enumerate(H2_GRID):
-            tables.append(run_scenario(name, h2, nr, nc, geno, names, bgen, bed, args,
+            tables.append(run_scenario(name, h2, nr, nc, geno, names, chroms, pos, bgen, bed, args,
                                        seed=args.seed + 100 * si + hi))
     table = pd.concat(tables, ignore_index=True)
     path = os.path.join(args.outdir, "validation_summary.tsv")
