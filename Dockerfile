@@ -8,7 +8,7 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
-RUN Rscript -e 'install.packages(c("shiny","ggplot2","kableExtra","jsonlite"))'
+RUN Rscript -e 'install.packages(c("shiny","bslib","ggplot2","kableExtra","jsonlite"))'
 
 # Build from the checked-out source (i.e. the tagged commit), not from a fresh git clone.
 COPY shiny/ /srv/shiny-server/app/

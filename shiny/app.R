@@ -8,75 +8,162 @@
 # Author: Marcin Kierczak (marcin.kierczak AT scilifelab.se)
 
 library(shiny)
+library(bslib)
 library(ggplot2)
 library(kableExtra)
 
 d <- default_params()
 
-ui <- fluidPage(
-  titlePanel(title = "Phemulator parameter explorer", windowTitle = "Phemulator"),
-  p("Preview of the additive model used by the ", code("phemulator"), " command-line tool. ",
-    "Genotypes here are drawn at one typical MAF per variant class; the tool itself uses the real ",
-    "variants of a region. Export the parameters at the bottom of the page."),
+# Colour-blind-safe (Okabe-Ito) palette with a fixed meaning: variant classes keep their colour in
+# the sidebar, the effect plot and the genotype table; everything else is neutral or one accent.
+pal <- c(rare = "#D55E00",    # vermilion
+         common = "#0072B2",  # blue
+         pheno = "#44546A",   # slate: the simulated phenotype
+         noise = "#9AA3AE",   # grey: noise is not a variant class
+         varexp = "#009E73")  # bluish green: variance explained
 
-  sidebarLayout(
-    sidebarPanel(
-      h4("Causal variants"),
-      sliderInput("num_rare", "Rare variants:", min = 0, max = 10, step = 1, value = d$num_rare),
-      sliderInput("num_common", "Common variants:", min = 0, max = 10, step = 1, value = d$num_common),
-      sliderInput("threshold", "MAF threshold (rare ≤ threshold < common):",
-                  min = 0.01, max = 0.2, step = 0.01, value = d$threshold),
-      sliderInput("maf_rare", "Typical rare MAF (preview only):",
-                  min = 0.001, max = 0.2, step = 0.001, value = d$maf_rare),
-      sliderInput("maf_common", "Typical common MAF (preview only):",
-                  min = 0.02, max = 0.5, step = 0.01, value = d$maf_common),
+theme_set(theme_bw(base_size = 17) +
+            theme(panel.grid.minor = element_blank(),
+                  strip.background = element_rect(fill = "grey95"),
+                  strip.text = element_text(face = "bold")))
 
-      h4("Effect sizes (normal)"),
-      sliderInput("rare_eff_mean", "Rare: mean", min = -5, max = 5, step = 0.1, value = d$rare_eff_mean),
-      sliderInput("rare_eff_std_dev", "Rare: SD", min = 0, max = 3, step = 0.05, value = d$rare_eff_std_dev),
-      sliderInput("common_eff_mean", "Common: mean", min = -5, max = 5, step = 0.05,
-                  value = d$common_eff_mean),
-      sliderInput("common_eff_std_dev", "Common: SD", min = 0, max = 3, step = 0.01,
-                  value = d$common_eff_std_dev),
+css <- sprintf('
+  .accordion-item[data-value="Rare variants"]   { border-left: 6px solid %s; }
+  .accordion-item[data-value="Common variants"] { border-left: 6px solid %s; }
+  .accordion-button { font-size: 1.15rem; font-weight: 600; }
+  .bslib-value-box .value-box-title { font-size: 1.15rem; }
+  .bslib-value-box .value-box-value { font-size: 2.6rem; }
+  .card-header { font-size: 1.15rem; font-weight: 600; }
+  /* space between blocks */
+  main.bslib-page-main { padding: 1.5rem; }
+  .bslib-page-main .bslib-grid { margin-bottom: 1.5rem; }
+  .card { box-shadow: 0 1px 4px rgba(31, 41, 51, 0.10); border-color: #E3E1DA; }
+  .accordion-item { margin-bottom: 0.5rem; border-radius: 0.4rem; overflow: hidden; }
+', pal[["rare"]], pal[["common"]])
 
-      h4("Noise"),
-      checkboxInput("use_h2", "Target variance explained (h2) instead of fixed noise", d$use_h2),
-      conditionalPanel("input.use_h2",
-        sliderInput("h2", "h2:", min = 0.01, max = 0.99, step = 0.01, value = d$h2)),
-      conditionalPanel("!input.use_h2",
-        sliderInput("err_mean", "Mean error:", min = 0, max = 0.5, step = 0.01, value = d$err_mean),
-        sliderInput("err_sd", "Error SD:", min = 0, max = 1, step = 0.01, value = d$err_sd)),
+# Slider without tick labels: the handle shows the value, the grid only adds clutter.
+slider <- function(id, label, min, max, step, value) {
+  sliderInput(id, label, min = min, max = max, step = step, value = value, ticks = FALSE)
+}
 
-      h4("Binary trait"),
-      checkboxInput("use_prevalence", "Make the trait binary (liability threshold)", d$use_prevalence),
-      conditionalPanel("input.use_prevalence",
-        sliderInput("prevalence", "Prevalence:", min = 0.01, max = 0.5, step = 0.01,
-                    value = d$prevalence)),
+plot_card <- function(title, output_id) {
+  card(full_screen = TRUE, card_header(title), plotOutput(output_id, height = "360px"))
+}
 
-      h4("Preview"),
-      sliderInput("N", "Number of individuals:", min = 1000, max = 10000, step = 1000, value = d$N),
-      sliderInput("num_sim", "Number of simulations:", min = 1, max = 100, value = d$num_sim),
-      numericInput("seed", "Random seed (preview only):", value = d$seed, step = 1)
-    ),
+ui <- page_sidebar(
+  title = tagList(
+    "Phemulator parameter explorer",
+    tooltip(span(" ⓘ", class = "text-muted"),
+            paste("Preview of the additive model used by the phemulator command-line tool.",
+                  "Genotypes are drawn at one typical MAF per variant class; the tool itself uses",
+                  "the real variants of a region."))
+  ),
+  window_title = "Phemulator",
+  # Off-white page, white cards so the blocks stand out from the background.
+  theme = bs_add_variables(
+    bs_theme(version = 5, bg = "#F4F3EF", fg = "#1F2933", primary = pal[["pheno"]],
+             `font-size-base` = "1.1rem"),
+    "card-bg" = "#FFFFFF"
+  ),
+  fillable = FALSE,
+  tags$head(tags$style(HTML(css))),
 
-    mainPanel(
-      fluidRow(
-        splitLayout(cellWidths = c("70%", "25%"), plotOutput("phenos"), plotOutput("phenos2"))
+  sidebar = sidebar(
+    width = 440,
+    downloadButton("download_config", "Export config for phemulator", class = "btn-primary w-100"),
+    p("Saves phemulator_config.json; use it with ", code("phemulator --config"), ".",
+      class = "text-muted small mb-0"),
+
+    accordion(
+      id = "controls", multiple = TRUE, open = c("Rare variants", "Common variants"),
+
+      accordion_panel(
+        "Rare variants",
+        slider("num_rare", "Number of causal variants:", 0, 10, 1, d$num_rare),
+        slider("maf_rare", "Typical MAF (preview only):", 0.001, 0.2, 0.001, d$maf_rare),
+        layout_columns(
+          slider("rare_eff_mean", "Effect mean:", -5, 5, 0.1, d$rare_eff_mean),
+          slider("rare_eff_std_dev", "Effect SD:", 0, 3, 0.05, d$rare_eff_std_dev)
+        )
       ),
-      fluidRow(
-        splitLayout(cellWidths = c("47.5%", "47.5%"), plotOutput("effects"), plotOutput("errors"))
+
+      accordion_panel(
+        "Common variants",
+        slider("num_common", "Number of causal variants:", 0, 10, 1, d$num_common),
+        slider("maf_common", "Typical MAF (preview only):", 0.02, 0.5, 0.01, d$maf_common),
+        layout_columns(
+          slider("common_eff_mean", "Effect mean:", -5, 5, 0.05, d$common_eff_mean),
+          slider("common_eff_std_dev", "Effect SD:", 0, 3, 0.01, d$common_eff_std_dev)
+        )
       ),
-      fluidRow(
-        splitLayout(cellWidths = c("47.5%", "47.5%"), plotOutput("varexp_plot"), htmlOutput("genos"))
+
+      accordion_panel(
+        "MAF threshold",
+        slider("threshold", "Rare if MAF ≤ threshold, common above:", 0.01, 0.2, 0.01, d$threshold)
       ),
-      textOutput("varexp"),
-      hr(),
-      h3("Run it with the command-line tool"),
-      p("Download the config and run:"),
+
+      accordion_panel(
+        "Noise and trait",
+        checkboxInput("use_h2", "Target variance explained (h2) instead of fixed noise", d$use_h2),
+        conditionalPanel("input.use_h2",
+          slider("h2", "h2:", 0.01, 0.99, 0.01, d$h2)),
+        conditionalPanel("!input.use_h2",
+          layout_columns(
+            slider("err_mean", "Noise mean:", 0, 0.5, 0.01, d$err_mean),
+            slider("err_sd", "Noise SD:", 0, 1, 0.01, d$err_sd)
+          )),
+        checkboxInput("use_prevalence", "Binary trait (liability threshold)", d$use_prevalence),
+        conditionalPanel("input.use_prevalence",
+          slider("prevalence", "Prevalence:", 0.01, 0.5, 0.01, d$prevalence))
+      ),
+
+      accordion_panel(
+        "Preview",
+        slider("N", "Number of individuals:", 1000, 10000, 1000, d$N),
+        slider("num_sim", "Number of simulations:", 1, 100, 1, d$num_sim),
+        numericInput("seed", "Random seed (preview only):", value = d$seed, step = 1)
+      )
+    )
+  ),
+
+  layout_columns(
+    fill = FALSE, gap = "1.5rem", col_widths = breakpoints(sm = 12, lg = c(4, 4, 4)),
+    value_box("Variance explained", textOutput("varexp_value", inline = TRUE),
+              textOutput("varexp_detail"),
+              theme = value_box_theme(bg = pal[["varexp"]], fg = "#FFFFFF")),
+    value_box("Causal variants", textOutput("variants_value", inline = TRUE),
+              textOutput("variants_detail"),
+              theme = value_box_theme(bg = pal[["pheno"]], fg = "#FFFFFF")),
+    value_box("Phenotype", textOutput("trait_value", inline = TRUE),
+              textOutput("trait_detail"),
+              theme = value_box_theme(bg = pal[["pheno"]], fg = "#FFFFFF"))
+  ),
+
+  layout_columns(
+    fill = FALSE, gap = "1.5rem", col_widths = breakpoints(sm = 12, lg = c(8, 4)),
+    plot_card("Simulated phenotype", "phenos"),
+    plot_card("Phenotype spread", "phenos2")
+  ),
+  layout_columns(
+    fill = FALSE, gap = "1.5rem", col_widths = breakpoints(sm = 12, lg = c(7, 5)),
+    plot_card("Simulated effect sizes (all simulations)", "effects"),
+    plot_card("Noise per individual", "errors")
+  ),
+  layout_columns(
+    fill = FALSE, gap = "1.5rem", col_widths = breakpoints(sm = 12, lg = c(6, 6)),
+    plot_card("Variance explained across simulations", "varexp_plot"),
+    card(card_header("Genotypes of the first simulation"),
+         div(style = "overflow-x: auto;", htmlOutput("genos")))
+  ),
+
+  accordion(
+    open = FALSE,
+    accordion_panel(
+      "Run it with the command-line tool",
+      p("Download the config (button at the top of the sidebar) and run:"),
       verbatimTextOutput("cli"),
       p("Config (", code("phemulator_config.json"), "):"),
-      verbatimTextOutput("config"),
-      downloadButton("download_config", "Download phemulator_config.json")
+      verbatimTextOutput("config")
     )
   )
 )
@@ -102,65 +189,91 @@ server <- function(input, output, session) {
 
   binary <- reactive(isTRUE(params()$use_prevalence))
 
+  # --- value boxes ---------------------------------------------------------------------------
+  output$varexp_value <- renderText(sprintf("%.0f%%", 100 * mean(sim()$varexp, na.rm = TRUE)))
+  output$varexp_detail <- renderText({
+    v <- sim()$varexp
+    scale <- if (binary()) "liability scale" else "phenotype"
+    # Text rendered by the server stays ASCII so it displays correctly in any R locale.
+    range <- if (length(v) > 1) sprintf(", range %.0f to %.0f%%", 100 * min(v), 100 * max(v)) else ""
+    sprintf("%s; mean of %d simulation(s)%s", scale, length(v), range)
+  })
+  output$variants_value <- renderText(sprintf("%d rare + %d common", params()$num_rare, params()$num_common))
+  output$variants_detail <- renderText(sprintf("rare variants: MAF up to %.2f", params()$threshold))
+  output$trait_value <- renderText({
+    y <- sim()$first$y
+    if (binary()) sprintf("%.0f%% cases", 100 * mean(y)) else sprintf("SD %.2f", sd(y))
+  })
+  output$trait_detail <- renderText({
+    p <- params()
+    if (isTRUE(p$use_h2)) sprintf("noise scaled to h2 = %.2f", p$h2)
+    else sprintf("noise ~ N(%.2f, %.2f)", p$err_mean, p$err_sd)
+  })
+
+  # --- plots ---------------------------------------------------------------------------------
   output$phenos <- renderPlot({
     x <- data.frame(phenos = sim()$first$y)
     if (binary()) {
-      ggplot(x, aes(x = factor(phenos, levels = 0:1, labels = c("control", "case")))) +
-        geom_bar(fill = "orange") + labs(x = "status", y = "count") + theme_bw()
+      x$status <- factor(x$phenos, levels = 0:1, labels = c("control", "case"))
+      ggplot(x, aes(x = status, fill = status)) + geom_bar() +
+        scale_fill_manual(values = c(control = pal[["noise"]], case = pal[["pheno"]]), guide = "none") +
+        labs(x = NULL, y = "count")
     } else {
-      ggplot(x, aes(x = phenos)) + geom_histogram(colour = "white", fill = "orange", bins = 30) +
-        labs(x = "phenotype") + theme_bw()
+      ggplot(x, aes(x = phenos)) +
+        geom_histogram(colour = "white", fill = pal[["pheno"]], bins = 30) +
+        labs(x = "phenotype", y = "count")
     }
   })
 
   output$phenos2 <- renderPlot({
-    req(!binary())
-    ggplot(data.frame(phenos = sim()$first$y), aes(y = phenos)) +
-      geom_boxplot(fill = "orange") + labs(y = "phenotype") + theme_bw()
+    validate(need(!binary(), "Not shown for binary traits."))
+    ggplot(data.frame(phenos = sim()$first$y), aes(x = "", y = phenos)) +
+      geom_boxplot(fill = pal[["pheno"]], alpha = 0.6, colour = pal[["pheno"]]) +
+      labs(x = NULL, y = "phenotype")
   })
 
   output$effects <- renderPlot({
-    ggplot(sim()$effects, aes(x = beta, fill = type)) +
-      geom_histogram(colour = "white", bins = 30, position = "identity", alpha = 0.7) +
-      scale_fill_manual(values = c(rare = "slateblue", common = "seagreen")) +
-      labs(x = "simulated effect sizes (all simulations)") + theme_bw() +
-      theme(legend.position = "top")
+    eff <- sim()$effects
+    eff$type <- factor(eff$type, levels = c("rare", "common"))
+    ggplot(eff, aes(x = beta, fill = type)) +
+      geom_histogram(colour = "white", bins = 30) +
+      facet_wrap(~type, nrow = 1, scales = "free") +   # free scales: the two classes differ in spread
+      scale_fill_manual(values = pal[c("rare", "common")], guide = "none") +
+      labs(x = "effect size", y = "count")
   })
 
   output$errors <- renderPlot({
     ggplot(data.frame(errors = sim()$first$errors), aes(x = errors)) +
-      geom_histogram(colour = "white", fill = "olivedrab", bins = 30) +
-      labs(x = "noise (per individual)") + theme_bw()
+      geom_histogram(colour = "white", fill = pal[["noise"]], bins = 30) +
+      labs(x = "noise", y = "count")
   })
 
   output$varexp_plot <- renderPlot({
     ggplot(data.frame(r2 = sim()$varexp), aes(x = r2)) +
-      geom_histogram(colour = "white", fill = "steelblue", bins = 20) +
-      labs(x = "variance explained across simulations") + theme_bw()
+      geom_histogram(colour = "white", fill = pal[["varexp"]], bins = 20) +
+      labs(x = "variance explained", y = "simulations")
   })
 
-  output$varexp <- renderText({
-    v <- sim()$varexp
-    scale <- if (binary()) "liability scale" else "phenotype"
-    sprintf("Variance explained by the genotypes (%s), mean over %d simulation(s): %.0f%%",
-            scale, length(v), 100 * mean(v, na.rm = TRUE))
-  })
-
+  # --- genotype table, coloured by variant class -----------------------------------------------
   output$genos <- renderUI({
     s <- sim()$first
     N <- nrow(s$G)
     shown <- apply(s$G[c(1:5, N), , drop = FALSE], c(1, 2), as.character)
     shown <- rbind(shown[1:5, , drop = FALSE], rep("...", ncol(s$G)), shown[6, , drop = FALSE])
-    x <- rbind(effect = round(s$beta, 2), maf = round(colMeans(s$G) / 2, 3), shown)
+    type_cells <- cell_spec(s$type, "html", color = "white", bold = TRUE,
+                            background = unname(pal[s$type]),
+                            extra_css = "padding: 2px 8px; border-radius: 4px;")
+    x <- rbind(type_cells, round(s$beta, 2), round(colMeans(s$G) / 2, 3), shown)
     colnames(x) <- paste0("SNP", seq_len(ncol(x)))
-    rownames(x) <- c("effect", "maf", paste0("ind_", 1:5), "ind_...", paste0("ind_", N))
+    rownames(x) <- c("type", "effect", "maf", paste0("ind_", 1:5), "ind_...", paste0("ind_", N))
     HTML(as.character(
-      x %>% knitr::kable("html") %>%
-        kable_styling("striped", full_width = TRUE) %>%
-        row_spec(c(1, 2), background = "lightblue")
+      x %>% knitr::kable("html", escape = FALSE) %>%
+        kable_styling("striped", full_width = TRUE, font_size = 13) %>%
+        row_spec(c(2, 3), background = "#EEF0F2")
     ))
   })
 
+  # --- export ----------------------------------------------------------------------------------
   output$cli <- renderText(cli_command())
   output$config <- renderText(config_json(params()))
   output$download_config <- downloadHandler(

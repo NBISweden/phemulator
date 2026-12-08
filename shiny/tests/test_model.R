@@ -73,7 +73,7 @@ expect(length(check_params(modifyList(p, list(maf_common = 0.04)))) == 1, "commo
 expect(length(check_params(modifyList(p, list(num_rare = 0L, num_common = 0L)))) == 1, "no variants is flagged")
 
 # --- the app itself (needs the Shiny stack) -----------------------------------------------------
-if (all(vapply(c("shiny", "ggplot2", "kableExtra"), requireNamespace, logical(1), quietly = TRUE))) {
+if (all(vapply(c("shiny", "bslib", "ggplot2", "kableExtra"), requireNamespace, logical(1), quietly = TRUE))) {
   suppressMessages(library(shiny))
   app <- shinyAppDir(shiny_dir)
   testServer(app, {
@@ -85,8 +85,15 @@ if (all(vapply(c("shiny", "ggplot2", "kableExtra"), requireNamespace, logical(1)
     expect(length(sim()$varexp) == 4, "app runs num_sim replicates")
     cfg <- jsonlite::fromJSON(output$config)
     expect(cfg$num_rare == 3 && cfg$h2 == 0.4 && cfg$num_sim == 4, "app exports the chosen settings")
-    expect(grepl("Variance explained", output$varexp), "app reports the variance explained")
+    expect(grepl("^[0-9]+%$", output$varexp_value), "app reports the variance explained")
+    expect(grepl("4 simulation", output$varexp_detail), "value box says how many simulations")
+    expect(output$variants_value == "3 rare + 2 common", "value box lists the causal variants")
+    expect(grepl("h2 = 0.40", output$trait_detail, fixed = TRUE), "value box shows the noise model")
     expect(grepl("SNP1", output$genos$html, fixed = TRUE), "genotype table renders")
+    # kableExtra writes the hex colours as rgba(): #D55E00 (rare) and #0072B2 (common)
+    expect(grepl("rgba(213, 94, 0", output$genos$html, fixed = TRUE) &&
+             grepl("rgba(0, 114, 178", output$genos$html, fixed = TRUE),
+           "genotype table colours variants by class (rare and common)")
     expect(!is.null(output$phenos) && !is.null(output$effects), "plots render")
     session$setInputs(maf_rare = 0.2)  # above the threshold -> clear validation message, not a crash
     session$elapse(500)                # params() is debounced by 250 ms

@@ -49,7 +49,7 @@ docker build -t phemulator-explorer .
 docker run --rm -p 8787:8787 phemulator-explorer
 ```
 
-then open `http://localhost:8787`. Or run it directly from R (needs `shiny`, `ggplot2`, `kableExtra`, `jsonlite`):
+then open `http://localhost:8787`. Or run it directly from R (needs `shiny`, `bslib`, `ggplot2`, `kableExtra`, `jsonlite`):
 
 ```r
 shiny::runApp("shiny")
