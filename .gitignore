@@ -45,3 +45,9 @@ out/
 __pycache__/
 *.pyc
 dist/
+
+# local
+.DS_Store
+assets/screenshot-*.png
+workflows/results/raw/
+workflows/results/cohort/

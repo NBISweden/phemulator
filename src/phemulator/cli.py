@@ -102,18 +102,20 @@ def run(S):
         print(f"Validated regions in {time.time() - t:.2f}s; {len(valid)} match the criteria.")
         if not valid:
             sys.exit("No region satisfies the simulation criteria (num_common/num_rare/threshold).")
+        samples = list(bgen.samples)
         picks = rng.integers(len(valid), size=S.num_sim)
-        phenos = pd.DataFrame({"IID": bgen.samples})
+        ycols = {}
         sims = []
         for i, idx in enumerate(picks, start=1):
             region = valid[idx]
             print(f"Simulation {i} of {S.num_sim}: region {region['region_name']}")
             res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng)
-            phenos[f"y_{i}"] = res["y"]
+            ycols[f"y_{i}"] = res["y"]
             sims.append({"phenotype": f"y_{i}", "region": region,
                          "variants": res["variants_data"].to_dict(orient="records"),
                          "y_mean": float(np.mean(res["y"])), "y_sd": float(np.std(res["y"]))})
 
+    phenos = pd.DataFrame({"IID": samples, **ycols})
     json_path = os.path.join(S.out, S.name + ".json")
     csv_path = os.path.join(S.out, "phenotypes_" + S.name + ".csv")
     with open(json_path, "w") as fh:
