@@ -156,6 +156,12 @@ Three files are written to `--out`:
 
 Have a look at the example in `data/` and its `README` to better understand the output.
 
+## Related tools
+
+How Phemulator differs from GCTA, PLINK `--simulate-qt`, PhenotypeSimulator, simtrait, tstrait and simGWAS
+is summarised in [docs/related_tools.md](docs/related_tools.md). The validation against PLINK 2 and
+rvtests is in [workflows/README.md](workflows/README.md).
+
 ## Development and tests <a name="development-and-tests"></a>
 
 ```bash
