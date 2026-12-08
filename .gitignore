@@ -53,3 +53,6 @@ workflows/results/raw/
 workflows/results/cohort/
 workflows/results/*/raw/
 workflows/.env/
+
+# manuscript (not published)
+paper/

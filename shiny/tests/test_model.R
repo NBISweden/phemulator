@@ -28,6 +28,9 @@ expect(identical(c(cfg$h2, cfg$prevalence), c(0.4, 0.2)), "h2 and prevalence exp
 expect(!any(c("h2", "prevalence") %in% names(jsonlite::fromJSON(config_json(p)))),
        "h2 and prevalence omitted when disabled")
 expect(grepl("--config", cli_command(), fixed = TRUE), "cli_command mentions --config")
+expect(isTRUE(jsonlite::fromJSON(config_json(modifyList(p, list(use_alpha = TRUE, alpha = -1))))$alpha == -1),
+       "alpha exported when enabled")
+expect(!"alpha" %in% names(jsonlite::fromJSON(config_json(p))), "alpha omitted when disabled")
 
 # --- genotypes: regression for the old prob = c(p^2, p*q, q^2) bug ------------------------------
 set.seed(1)
@@ -52,6 +55,12 @@ h <- simulate_once(modifyList(p, list(use_h2 = TRUE, h2 = 0.4, num_rare = 3L, nu
 g_scaled <- as.numeric(h$G %*% h$beta_scaled)
 expect(close_to(mean((g_scaled - mean(g_scaled))^2), 0.4, 1e-9), "scaled genetic component has variance h2")
 expect(close_to(var(h$errors), 0.6, 0.05), "noise variance is 1 - h2")
+# --- alpha: same seed, effects scaled by (2p(1-p))^(alpha/2) as in the CLI ----------------------
+set.seed(9); a0 <- simulate_once(modifyList(p, list(num_rare = 2L, num_common = 2L)))
+set.seed(9); a1 <- simulate_once(modifyList(p, list(num_rare = 2L, num_common = 2L, use_alpha = TRUE, alpha = -1)))
+expect(all(abs(a1$beta / a0$beta - (2 * a0$maf * (1 - a0$maf))^-0.5) < 1e-12), "alpha scales effects by (2p(1-p))^(alpha/2)")
+expect(min((a1$beta / a0$beta)[a0$type == "rare"]) > max((a1$beta / a0$beta)[a0$type == "common"]),
+       "alpha = -1 boosts rare variants more than common ones")
 bin <- simulate_once(modifyList(p, list(use_prevalence = TRUE, prevalence = 0.2)))
 expect(setequal(unique(bin$y), 0:1) && close_to(mean(bin$y), 0.2, 0.001), "prevalence gives 0/1 trait")
 expect(length(unique(bin$liability)) > 2, "liability is kept for the variance explained")

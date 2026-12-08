@@ -7,6 +7,7 @@
 #
 # * default noise:  e ~ N(err_mean, err_sd), drawn per individual
 # * with h2:        genetic value standardised and scaled to variance h2, noise variance 1 - h2
+# * with alpha:     each effect is multiplied by (2p(1-p))^(alpha/2); here p is the class MAF
 # * with prevalence: the top `prevalence` fraction of y become cases (liability threshold)
 #
 # The explorer draws *typical* genotypes (binomial, i.e. Hardy-Weinberg, at one MAF per class),
@@ -23,6 +24,7 @@ default_params <- function() {
     err_mean = 0.05, err_sd = 0.01,
     use_h2 = FALSE, h2 = 0.3,
     use_prevalence = FALSE, prevalence = 0.1,
+    use_alpha = FALSE, alpha = -1,   # effect * (2p(1-p))^(alpha/2), as in the CLI
     num_sim = 30L,                   # replicate phenotypes
     seed = 1L                        # fixes the preview only; not exported
   )
@@ -53,6 +55,7 @@ simulate_once <- function(p) {
   beta <- rnorm(m,
                 mean = ifelse(type == "rare", p$rare_eff_mean, p$common_eff_mean),
                 sd = ifelse(type == "rare", p$rare_eff_std_dev, p$common_eff_std_dev))
+  if (isTRUE(p$use_alpha)) beta <- beta * (2 * maf * (1 - maf))^(p$alpha / 2)
   g <- as.numeric(G %*% beta)
 
   beta_scaled <- NULL
@@ -119,6 +122,7 @@ make_config <- function(p) {
   )
   if (isTRUE(p$use_h2)) cfg$h2 <- p$h2
   if (isTRUE(p$use_prevalence)) cfg$prevalence <- p$prevalence
+  if (isTRUE(p$use_alpha)) cfg$alpha <- p$alpha
   cfg
 }
 

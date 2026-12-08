@@ -103,6 +103,16 @@ ui <- page_sidebar(
       ),
 
       accordion_panel(
+        "Frequency dependence",
+        checkboxInput("use_alpha", "Scale effects by allele frequency", d$use_alpha),
+        conditionalPanel("input.use_alpha",
+          slider("alpha", "alpha:", -2, 1, 0.1, d$alpha),
+          p("Each effect is multiplied by (2p(1-p))^(alpha/2). alpha = -1 gives every variant about ",
+            "the same variance (rarer variants get larger effects); 0 changes nothing. In this ",
+            "preview p is the typical MAF of the class.", class = "text-muted small"))
+      ),
+
+      accordion_panel(
         "Noise and trait",
         checkboxInput("use_h2", "Target variance explained (h2) instead of fixed noise", d$use_h2),
         conditionalPanel("input.use_h2",
