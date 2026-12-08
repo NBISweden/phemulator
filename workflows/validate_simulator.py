@@ -139,6 +139,13 @@ def lambda_gc(p):
     return float(np.median(chi) / 0.45493642311957283)
 
 
+def max_abs_r(geno, i, idx):
+    """Largest |r| between variant ``i`` and the variants ``idx`` (computed on demand, so that
+    memory stays linear in the number of variants)."""
+    r = np.corrcoef(np.vstack([geno[i], geno[idx]]).astype(np.float64))[0, 1:]
+    return float(np.max(np.abs(r)))
+
+
 def bonferroni(m, alpha=0.05):
     return alpha / m
 
@@ -158,7 +165,6 @@ def run_scenario(name, h2, num_rare, num_common, geno, names, chroms, pos, bgen,
     beta, p = marginal_scan(geno, Y)
     m = geno.shape[0]
     alpha = bonferroni(m)
-    corr = np.corrcoef(geno)
 
     rng = np.random.default_rng(seed + 1)
     Yperm = np.column_stack([rng.permutation(Y[:, k]) for k in range(Y.shape[1])])
@@ -178,7 +184,7 @@ def run_scenario(name, h2, num_rare, num_common, geno, names, chroms, pos, bgen,
                           & (pos <= reg["stop"]))[0]
         best = region[int(np.argmin(p[region, k]))]
         locus_hit = (p[best, k] < alpha) and (best in idx or
-                                              np.max(np.abs(corr[best, idx])) >= LD_R)
+                                              max_abs_r(geno, best, idx) >= LD_R)
         for i, typ, c, t in zip(idx, v["type"], coef, v["eff_scaled"]):
             rows.append({"type": typ, "own_hit": p[i, k] < alpha, "locus_hit": locus_hit,
                          "est": c, "true": t})

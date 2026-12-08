@@ -53,7 +53,9 @@ workflows/results/raw/
 workflows/results/cohort/
 workflows/results/cohort_penetrance/
 workflows/results/*/raw/
+workflows/results/*/*/raw/
 workflows/.env/
+data/1000g/
 
 # manuscript (not published)
 paper/

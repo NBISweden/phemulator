@@ -1,0 +1,4 @@
+scenario	n_sim	n_variants	n_windows	concordance_max_dlog10p	power_single	power_locus	power_burden	power_skat	typeI_permuted_single	assoc_noncausal_single	typeI_permuted_burden	assoc_noncausal_burden	typeI_permuted_skat	assoc_noncausal_skat
+rare_only_h2_0.01	100	41886	40	0.0497	0.17	0.36	0.02	0.11	0.0499	0.0555	0.0393	0.1003	0.047	0.0859
+rare_only_h2_0.02	100	41886	40	0.0492	0.54	0.94	0.09	0.34	0.0511	0.0626	0.0695	0.1723	0.0555	0.1556
+mixed_h2_0.05	100	41886	40	0.0497	0.687	1.0	0.24	0.66	0.0503	0.0977	0.0537	0.3336	0.0512	0.3423
