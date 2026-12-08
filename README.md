@@ -75,7 +75,7 @@ where `g_k` is the 0/1/2 genotype of causal variant `k`. With `--h2` the genetic
 
 ## Installation <a name="installation"></a>
 
-Requires Python 3.9 or newer.
+Requires Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/NBISweden/phemulator.git
@@ -172,6 +172,6 @@ pip install ruff && ruff check .
 Rscript shiny/tests/test_model.R   # Shiny explorer: model, config export and (if installed) the app
 ```
 
-The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). `tests/data/shiny_default_config.json` is the contract between the two halves: the R tests check that the explorer still exports exactly this file, and the Python tests run it through `phemulator --config`. CI (`.github/workflows/ci.yml`) runs the Python tests on 3.9, 3.11 and 3.13, the R model tests, ruff, and builds the Docker image on every push and pull request.
+The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). `tests/data/shiny_default_config.json` is the contract between the two halves: the R tests check that the explorer still exports exactly this file, and the Python tests run it through `phemulator --config`. CI (`.github/workflows/ci.yml`) runs the Python tests on 3.10, 3.12 and 3.13, the R model tests, ruff, and builds the Docker image on every push and pull request.
 
 Note: since version 2.0 the noise term is drawn per individual (earlier versions added one value to everyone), the allele flip is fixed, and the `.json` file is real JSON, so results are not comparable with earlier versions.

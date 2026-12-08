@@ -7,7 +7,7 @@ name = "phemulator"
 dynamic = ["version"]
 description = "Simulate phenotypes (common and rare causal variants) on real genotype data"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "GPL-3.0-only" }
 authors = [{ name = "Marcin Kierczak" }]
 dependencies = ["numpy>=1.22", "pandas>=1.5", "pybgen>=0.7"]
