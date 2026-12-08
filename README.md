@@ -131,7 +131,7 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--err_mean` / `--err_sd` | `0.05` / `0.01` | Per-individual noise distribution. Ignored with `--h2`. |
 | `--alpha` | off | Frequency-dependent effects: each drawn effect is multiplied by `(2p(1-p))^(alpha/2)` (`p` = allele frequency). `-1` gives every variant about the same variance, so rarer variants get larger effects. |
 | `--h2` | off | Target variance explained (0-1). Rescales effects (reported as `eff_scaled`); noise variance becomes `1 - h2`. |
-| `--prevalence` | off | Make the trait binary: the top fraction of individuals by liability are cases. |
+| `--prevalence` | off | Make the trait binary: the top fraction of individuals by liability are cases. The JSON then lists, per causal variant, the realised penetrance (`penetrance_g0/g1/g2`, with counts `n_g0/g1/g2`) and the carrier odds ratio (`odds_ratio_carrier`); penetrance is implied by the liability model, not set. |
 | `--num_sim` | `1` | Number of simulated phenotypes. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
 | `--out` | `./out` | Output directory (created if missing). |

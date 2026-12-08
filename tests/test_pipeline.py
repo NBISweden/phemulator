@@ -120,6 +120,36 @@ def test_prevalence_gives_binary_trait(settings, tmp_path):
     assert set(pheno["y_1"].unique()) == {1, 2}  # PLINK coding
 
 
+def test_realised_penetrance_known_values():
+    from phemulator.simulate import realised_penetrance
+    gt = np.array([0, 0, 0, 0, 1, 1, 2, 2], dtype=float)
+    case = np.array([0, 0, 0, 1, 0, 1, 1, 1])
+    out = realised_penetrance(gt, case)
+    assert [out[f"n_g{k}"] for k in (0, 1, 2)] == [4, 2, 2]
+    assert [out[f"penetrance_g{k}"] for k in (0, 1, 2)] == [0.25, 0.5, 1.0]
+    assert out["odds_ratio_carrier"] == pytest.approx((3 / 1) / (1 / 3))  # 3 of 4 carriers vs 1 of 4
+    assert realised_penetrance(np.zeros(4), np.array([0, 1, 0, 1]))["penetrance_g1"] is None
+
+
+def test_json_reports_penetrance_only_for_binary_traits(settings):
+    import json
+    settings.prevalence = 0.2
+    json_path, csv_path = run(settings)
+    with open(json_path) as fh:  # must be strict JSON: no NaN
+        data = json.load(fh, parse_constant=lambda c: pytest.fail(f"non-JSON constant {c}"))
+    y = pd.read_csv(csv_path)["y_1"].to_numpy()
+    for v in data["simulations"][0]["variants"]:
+        n = [v[f"n_g{k}"] for k in (0, 1, 2)]
+        assert sum(n) == len(y)
+        cases = sum(v[f"n_g{k}"] * v[f"penetrance_g{k}"] for k in (0, 1, 2)
+                    if v[f"penetrance_g{k}"] is not None)
+        assert cases == pytest.approx(y.sum())
+    settings.prevalence = None
+    settings.name = "quantitative"
+    json_path, _ = run(settings)
+    assert "penetrance_g0" not in _read(json_path)["simulations"][0]["variants"][0]
+
+
 def test_all_chromosomes_vs_single(settings):
     settings.my_chr, settings.num_sim = "2", 3
     json_path, _ = run(settings)

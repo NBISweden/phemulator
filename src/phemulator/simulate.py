@@ -89,12 +89,37 @@ def select_variants(bgen, region, S, rng):
     return {"region": region, "selected_variants": sel_rare + sel_common}
 
 
+_PENETRANCE_COLUMNS = ["n_g0", "n_g1", "n_g2", "penetrance_g0", "penetrance_g1", "penetrance_g2",
+                       "odds_ratio_carrier"]
+
+
+def realised_penetrance(gt, case):
+    """Realised penetrance of a causal variant in the simulated cohort.
+
+    ``gt`` are the genotypes (0/1/2 copies of the minor allele) and ``case`` the 0/1 status.
+    Returns the number of individuals and the proportion of cases for each genotype, and the odds
+    ratio for carrying at least one minor allele versus none. Values that cannot be computed
+    (empty genotype class, zero cell) are None.
+    """
+    g = np.rint(np.asarray(gt)).astype(int)
+    out = {}
+    for k in (0, 1, 2):
+        m = g == k
+        out[f"n_g{k}"] = int(m.sum())
+        out[f"penetrance_g{k}"] = float(case[m].mean()) if m.any() else None
+    car, non = case[g >= 1], case[g == 0]
+    a, b, c, d = car.sum(), len(car) - car.sum(), non.sum(), len(non) - non.sum()
+    out["odds_ratio_carrier"] = float(a * d / (b * c)) if min(b, c) > 0 and len(car) and len(non) else None
+    return out
+
+
 def simulate_phenotype(bgen, variants, S, rng):
     """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y."""
     for label, val in (("h2", S.h2), ("prevalence", S.prevalence)):
         if val is not None and not 0 < val < 1:
             raise ValueError(f"{label} must be strictly between 0 and 1, got {val}")
     rows = []
+    genotypes = []
     y = np.zeros(bgen.nb_samples)
     for name in variants["selected_variants"]:
         variant = bgen.get_variant(name)[0]
@@ -109,7 +134,9 @@ def simulate_phenotype(bgen, variants, S, rng):
             eff *= (2.0 * maf * (1.0 - maf)) ** (S.alpha / 2.0)
         rows.append({"variant_name": info.name, "chr": info.chrom, "pos": variant_position(info),
                      "type": kind, "eff": float(eff), "maf": maf})
-        y = y + eff * fix_gt(variant[1])
+        gt = fix_gt(variant[1])
+        genotypes.append(gt)
+        y = y + eff * gt
     columns = ["variant_name", "chr", "pos", "type", "eff", "maf"]
     if S.h2 is not None:
         sd_g = y.std()
@@ -124,5 +151,11 @@ def simulate_phenotype(bgen, variants, S, rng):
         y = y + rng.normal(S.err_mean, S.err_sd, size=y.shape[0])
     if S.prevalence is not None:
         y = (y > np.quantile(y, 1.0 - S.prevalence)).astype(int)
+        for r, gt in zip(rows, genotypes):
+            r.update(realised_penetrance(gt, y))
+        columns += _PENETRANCE_COLUMNS
     table = pd.DataFrame(rows, columns=columns)
+    for c in _PENETRANCE_COLUMNS:
+        if c in table:
+            table[c] = table[c].astype(object).where(table[c].notna(), None)
     return {"region": variants["region"], "variants_data": table, "y": y}
