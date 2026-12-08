@@ -130,3 +130,86 @@ Result (`results/penetrance_validation.tsv`): across the nine genotype-class pen
 settings), observed and expected differ by at most 0.005 (absolute); the median carrier odds ratio
 is 2.48 vs 2.40, 8.02 vs 7.57 and 5.07 vs 5.00. The odds-ratio differences reflect sampling noise
 (median over replicates against the median of the closed form for each replicate's variant).
+
+## Second real data set: 1000 Genomes (sequence data), chromosome 22
+
+To check that conclusions do not rest on one SNP-array data set, the workflows were also run on
+1000 Genomes phase 3 sequence data (2504 individuals): chromosome 22, 20-24 Mb, biallelic SNPs
+with at least 5 minor-allele copies (41,886 variants; 30,198 with MAF <= 0.05). The data are
+public and are not stored in the repository (`data/1000g/` is ignored). They were prepared with
+tabix and PLINK 2 (installed as above):
+
+```bash
+URL=https://ftp.1000genomes.ebi.ac.uk/vol1/ftp/release/20130502/ALL.chr22.phase3_shapeit2_mvncall_integrated_v5b.20130502.genotypes.vcf.gz
+mkdir -p data/1000g && cd data/1000g
+tabix -h $URL 22:20000000-24000000 | bgzip > chr22_20-24Mb.vcf.gz
+# erase phase: pybgen reads only unphased BGEN; give every variant an ID (the VCF has "." for many)
+plink2 --vcf chr22_20-24Mb.vcf.gz --snps-only just-acgt --max-alleles 2 --mac 5 \
+       --set-all-var-ids '@:#:$r:$a' --make-pgen erase-phase --out chr22_unphased
+plink2 --pfile chr22_unphased --maj-ref force --export bgen-1.2 bits=8 --out chr22
+cd ../.. && python workflows/bgen_index.py data/1000g/chr22.bgen      # writes chr22.bgen.bgi (no bgenix needed)
+python workflows/validate_simulator.py --bgen data/1000g/chr22.bgen --chr 22 --window-mb 0.1 \
+       --outdir workflows/results/1000g_chr22
+python workflows/compare_tools.py --bgen data/1000g/chr22.bgen --chr 22 --n-sim 100 --window-mb 0.1 \
+       --outdir workflows/results/1000g_chr22/tool_comparison
+```
+
+Regions are 40 windows of 100 kb. Simulator validation (200 phenotypes per scenario;
+`results/1000g_chr22/validation_summary.tsv`):
+
+| scenario | h2 | class | causal | power (variant) | power (locus) | effect ratio | realised R2 | null p<0.05 | null lambda_GC |
+|---|---|---|---|---|---|---|---|---|---|
+| mixed | 0.02 | common | 400 | 0.255 | 0.755 | 0.977 | 0.020 | 0.050 | 1.011 |
+| mixed | 0.02 | rare | 200 | 0.365 | 0.755 | 0.969 | 0.020 | 0.050 | 1.011 |
+| mixed | 0.05 | common | 400 | 0.665 | 0.965 | 0.995 | 0.050 | 0.050 | 0.972 |
+| mixed | 0.05 | rare | 200 | 0.745 | 0.965 | 0.989 | 0.050 | 0.050 | 0.972 |
+| mixed | 0.1 | common | 400 | 0.845 | 0.980 | 0.991 | 0.100 | 0.051 | 0.978 |
+| mixed | 0.1 | rare | 200 | 0.885 | 0.980 | 1.000 | 0.100 | 0.051 | 0.978 |
+| rare_only | 0.02 | rare | 400 | 0.520 | 0.910 | 0.993 | 0.020 | 0.050 | 1.010 |
+| rare_only | 0.05 | rare | 400 | 0.795 | 1.000 | 0.978 | 0.049 | 0.051 | 1.015 |
+| rare_only | 0.1 | rare | 400 | 0.938 | 1.000 | 1.000 | 0.100 | 0.051 | 0.977 |
+| common_only | 0.02 | common | 600 | 0.378 | 0.785 | 1.000 | 0.020 | 0.051 | 1.028 |
+| common_only | 0.05 | common | 600 | 0.765 | 0.950 | 0.998 | 0.050 | 0.050 | 1.004 |
+| common_only | 0.1 | common | 600 | 0.878 | 0.940 | 1.007 | 0.101 | 0.051 | 0.984 |
+
+The planted h2 is realised, effects are recovered without bias, and the permutation null is
+calibrated, as in the other data sets. Power per variant is lower than in the deer at the same h2
+because the Bonferroni threshold covers 41,886 variants instead of 1,127.
+
+### Comparison with PLINK 2 and rvtests (1000 Genomes chr 22, 100 phenotypes, 40 windows of 100 kb)
+
+| scenario | phenotypes | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT | type I PLINK 2 / burden / SKAT |
+|---|---|---|---|---|---|---|
+| rare_only_h2_0.01 | 100 | 0.17 | 0.36 | 0.02 | 0.11 | 0.050 / 0.039 / 0.047 |
+| rare_only_h2_0.02 | 100 | 0.54 | 0.94 | 0.09 | 0.34 | 0.051 / 0.070 / 0.056 |
+| mixed_h2_0.05 | 100 | 0.69 | 1.00 | 0.24 | 0.66 | 0.050 / 0.054 / 0.051 |
+
+PLINK 2 agrees with the built-in scan (max difference in -log10 p below 0.05 for p > 1e-8) and all
+methods are calibrated on permuted phenotypes. **The ranking of single-variant and region tests is
+the reverse of that in the deer data**: here the single-variant test is the more powerful and
+burden is the weakest. A likely reason is dilution: a 100 kb window of sequence data holds hundreds
+of rare variants of which two are causal, so the burden statistic is dominated by non-causal
+variants (in the deer, a window holds about one rare variant on average). The next section tests
+this with smaller windows.
+
+### Does smaller windows fix it? (10 kb windows, rare-only scenarios, 50 phenotypes)
+
+```bash
+python workflows/compare_tools.py --bgen data/1000g/chr22.bgen --chr 22 --n-sim 50 --window-mb 0.01 \
+       --scenarios rare_only_h2_0.01,rare_only_h2_0.02 --outdir workflows/results/1000g_chr22/dilution_10kb
+```
+
+389 windows of 10 kb hold 77 variants with MAF <= 0.05 on average (755 in the 100 kb windows).
+
+| scenario | windows | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT |
+|---|---|---|---|---|---|
+| rare_only_h2_0.01, 100 kb (100 phenotypes) | 40 | 0.17 | 0.36 | 0.02 | 0.11 |
+| rare_only_h2_0.01, 10 kb (50 phenotypes) | 389 | 0.19 | 0.36 | 0.14 | 0.22 |
+| rare_only_h2_0.02, 100 kb (100 phenotypes) | 40 | 0.54 | 0.94 | 0.09 | 0.34 |
+| rare_only_h2_0.02, 10 kb (50 phenotypes) | 389 | 0.52 | 0.92 | 0.12 | 0.42 |
+
+Smaller windows help the region tests, but only partly, and the single-variant test stays the most
+powerful. The comparison is confounded with multiplicity (the Bonferroni threshold over windows is
+ten times stricter with 389 windows) and has a standard error of up to about 0.07 per value.
+Dilution is at most a partial explanation. Calibration on permuted phenotypes is unaffected
+(rejection 4.8-5.4%).

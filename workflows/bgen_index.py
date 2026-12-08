@@ -13,6 +13,10 @@ import struct
 import sys
 
 
+def _u16(fh):
+    return struct.unpack("<H", fh.read(2))[0]
+
+
 def index_bgen(path):
     rows = []
     with open(path, "rb") as fh:
@@ -27,9 +31,9 @@ def index_bgen(path):
         fh.seek(4 + offset)
         for _ in range(n_variants):
             start = fh.tell()
-            (n,) = struct.unpack("<H", fh.read(2)); fh.read(n)             # variant id
-            (n,) = struct.unpack("<H", fh.read(2)); rsid = fh.read(n).decode()
-            (n,) = struct.unpack("<H", fh.read(2)); chrom = fh.read(n).decode()
+            fh.read(_u16(fh))                                              # variant id
+            rsid = fh.read(_u16(fh)).decode()
+            chrom = fh.read(_u16(fh)).decode()
             (pos,) = struct.unpack("<I", fh.read(4))
             (k,) = struct.unpack("<H", fh.read(2))
             alleles = []

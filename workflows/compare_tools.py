@@ -120,6 +120,7 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=8, help="parallel rvtests runs")
     ap.add_argument("--window-mb", type=float, default=1.0)
     ap.add_argument("--seed", type=int, default=2024)
+    ap.add_argument("--scenarios", help="comma-separated subset of the built-in scenarios (default: all)")
     ap.add_argument("--outdir", default=os.path.join(HERE, "results", "tool_comparison"))
     args = ap.parse_args(argv)
     work = os.path.join(args.outdir, "raw")
@@ -142,7 +143,10 @@ def main(argv=None):
     print(f"{len(samples)} samples, {m} variants, {len(windows)} windows")
 
     rows = []
+    chosen = args.scenarios.split(",") if args.scenarios else list(SCENARIOS)
     for si, (scen, (nr, nc, h2)) in enumerate(SCENARIOS.items()):
+        if scen not in chosen:
+            continue
         S = Settings(bgen_file_path=args.bgen, bed_regions_path=bed, my_chr=args.chr, h2=h2,
                      num_rare=nr, num_common=nc, num_sim=args.n_sim, seed=args.seed + si,
                      out=os.path.join(work, scen), name=scen)
