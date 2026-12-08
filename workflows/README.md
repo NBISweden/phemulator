@@ -66,3 +66,51 @@ tool copes with relatedness or population structure in this wild population; tha
 comparison with PLINK 2 / rvtests (and mixed models) is for.
 
 Next: the comparison with PLINK 2 / rvtests on these genotypes.
+
+## Comparison with PLINK 2 and rvtests
+
+`compare_tools.py` simulates phenotypes on the deer genotypes and analyses them with
+standard tools: PLINK 2 `--glm` (single variant) and rvtests (burden = Zeggini allele-count sum,
+and SKAT, on 1 Mb windows; only variants with MAF <= 0.05, phemulator's rare threshold, enter
+the region tests). The tools are looked up in `workflows/.env/<tool>/bin` or on the PATH.
+They were installed from bioconda (rvtests exists only for osx-64/linux-64, so it runs under
+Rosetta on Apple silicon):
+
+```bash
+conda create -p workflows/.env/plink2   -c bioconda -c conda-forge --override-channels plink2
+CONDA_SUBDIR=osx-64 conda create -p workflows/.env/rvtests -c bioconda -c conda-forge --override-channels rvtests
+conda create -p workflows/.env/htslib   -c bioconda -c conda-forge --override-channels htslib   # bgzip, tabix
+python workflows/compare_tools.py --bgen data/Rum_recoded_repos.bgen --chr 1
+```
+
+Both tools read a VCF written from the genotypes exactly as phemulator sees them (true
+positions; some deer variants have position 0 in the BGEN, which rvtests cannot use).
+
+
+### Results (red deer chromosome 1, 100 phenotypes per scenario, 77 windows of 1 Mb)
+
+Power, Bonferroni-corrected (0.05 / 1127 variants for the PLINK 2 columns, 0.05 / 77 windows for the
+rvtests columns). "Variant" is the causal variant's own p-value, "locus" the smallest p-value in the
+causal window:
+
+| scenario | phenotypes | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT |
+|---|---|---|---|---|---|
+| rare_only_h2_0.01 | 100 | 0.54 | 0.83 | 0.95 | 0.94 |
+| rare_only_h2_0.02 | 100 | 0.83 | 1.0 | 1.0 | 1.0 |
+| mixed_h2_0.05 | 100 | 0.727 | 1.0 | 1.0 | 1.0 |
+
+Calibration: rejection rate at p < 0.05 on phenotypes permuted within replicate (nominal 0.05), and agreement of
+PLINK 2 with the built-in scan for p > 1e-8:
+
+| scenario | max |d(-log10 p)| vs built-in scan | type I PLINK 2 | type I burden | type I SKAT |
+|---|---|---|---|---|
+| rare_only_h2_0.01 | 0.0408 | 0.0514 | 0.0493 | 0.0481 |
+| rare_only_h2_0.02 | 0.0368 | 0.0468 | 0.05 | 0.0512 |
+| mixed_h2_0.05 | 0.0408 | 0.0479 | 0.053 | 0.0498 |
+
+Reading: PLINK 2 and the built-in scan give the same p-values, so the planted signal does not depend
+on the tool; all three methods are calibrated under the permutation null; and at low h2 the region
+tests find rare-variant signals that single-variant tests miss, as expected for a simulator meant to
+benchmark rare-variant methods. The locus column and the region tests use different multiplicity
+corrections, so compare them as indicative only. Association with non-causal windows
+(`assoc_noncausal_*` in the tsv, 8-15%) reflects long-range LD in this wild population, not miscalibration.
