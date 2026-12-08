@@ -105,6 +105,8 @@ def simulate_phenotype(bgen, variants, S, rng):
             eff = rng.normal(S.rare_eff_mean, S.rare_eff_std_dev)
         else:
             eff = rng.normal(S.common_eff_mean, S.common_eff_std_dev)
+        if S.alpha is not None:
+            eff *= (2.0 * maf * (1.0 - maf)) ** (S.alpha / 2.0)
         rows.append({"variant_name": info.name, "chr": info.chrom, "pos": variant_position(info),
                      "type": kind, "eff": float(eff), "maf": maf})
         y = y + eff * fix_gt(variant[1])

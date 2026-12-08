@@ -158,3 +158,35 @@ def test_simulate_phenotype_rejects_bad_h2(settings):
     with PyBGEN(settings.bgen_file_path) as bgen, pytest.raises(ValueError):
         simulate_phenotype(bgen, {"region": {}, "selected_variants": []}, settings,
                            np.random.default_rng(0))
+
+
+def test_alpha_scales_effects_by_frequency(settings, tmp_path):
+    """--alpha only rescales the drawn effects: same seed -> same variants, eff * (2p(1-p))^(alpha/2)."""
+    settings.num_rare, settings.num_common = 3, 2
+    base = _read(run(settings)[0])["simulations"][0]["variants"]
+    settings.alpha = -1.0
+    settings.out = str(tmp_path / "alpha")
+    scaled = _read(run(settings)[0])["simulations"][0]["variants"]
+    assert [v["variant_name"] for v in base] == [v["variant_name"] for v in scaled]
+    for b, s in zip(base, scaled):
+        factor = (2 * b["maf"] * (1 - b["maf"])) ** -0.5
+        assert s["eff"] == pytest.approx(b["eff"] * factor)
+    # rare variants (small 2p(1-p)) are boosted more than common ones
+    rare = [s["eff"] / b["eff"] for b, s in zip(base, scaled) if b["type"] == "rare"]
+    common = [s["eff"] / b["eff"] for b, s in zip(base, scaled) if b["type"] == "common"]
+    assert min(rare) > max(common)
+
+
+def test_alpha_zero_changes_nothing(settings, tmp_path):
+    base = _read(run(settings)[0])["simulations"][0]["variants"]
+    settings.alpha = 0.0
+    settings.out = str(tmp_path / "zero")
+    zero = _read(run(settings)[0])["simulations"][0]["variants"]
+    assert [v["eff"] for v in base] == pytest.approx([v["eff"] for v in zero])
+
+
+def test_cli_accepts_alpha(toy, tmp_path):
+    main(["--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"], "--my_chr", "all",
+          "--alpha", "-1", "--seed", "3", "--out", str(tmp_path / "o")])
+    out = next((tmp_path / "o").glob("*.json"))
+    assert json.load(open(out))["settings"]["alpha"] == -1.0

@@ -44,6 +44,9 @@ def build_parser():
                    help="Target variance explained (0-1); overrides err_mean/err_sd and rescales effects.")
     p.add_argument("--prevalence", type=float, default=d.prevalence,
                    help="Make the trait binary: this fraction of individuals (top liability) are cases.")
+    p.add_argument("--alpha", type=float, default=d.alpha,
+                   help="Scale each effect by (2p(1-p))^(alpha/2), p = allele frequency; "
+                        "-1 gives every variant about the same variance. Default: off.")
     return p
 
 

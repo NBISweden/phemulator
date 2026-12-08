@@ -1,0 +1,2 @@
+[console_scripts]
+phemulator = phemulator.cli:main

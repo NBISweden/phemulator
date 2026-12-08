@@ -1,0 +1,6 @@
+numpy>=1.22
+pandas>=1.5
+pybgen>=0.7
+
+[test]
+pytest

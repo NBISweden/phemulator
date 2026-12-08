@@ -25,6 +25,10 @@ class Settings:
             and err_mean/err_sd are ignored. Effects are then reported as ``eff_scaled``.
         prevalence: If set (0 < p < 1), the trait is binary (liability threshold model):
             the top ``p`` fraction of liability become cases.
+        alpha: If set, every drawn effect is multiplied by ``(2 p (1 - p)) ** (alpha / 2)``
+            (``p`` = the variant's allele frequency), a continuous frequency dependence on top
+            of the rare/common distributions. ``alpha = -1`` makes every variant explain about
+            the same variance (rarer variants get larger effects); 0 or unset leaves them as drawn.
     """
     name: str = ""
     bed_regions_path: str = "data/cds_test.bed"
@@ -44,6 +48,7 @@ class Settings:
     seed: Optional[int] = None
     h2: Optional[float] = None
     prevalence: Optional[float] = None
+    alpha: Optional[float] = None
 
     def to_dict(self):
         return asdict(self)
