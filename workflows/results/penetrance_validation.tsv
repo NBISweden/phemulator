@@ -1,0 +1,13 @@
+h2	prevalence	quantity	observed	expected	n_individuals	abs_diff
+0.05	0.1	penetrance_g0	0.0678	0.0679	785155	0.0
+0.05	0.1	penetrance_g1	0.1211	0.1214	562177	0.0003
+0.05	0.1	penetrance_g2	0.1876	0.1879	152668	0.0003
+0.05	0.1	odds_ratio_carrier (median)	2.4812	2.3956	300	0.0857
+0.2	0.1	penetrance_g0	0.0357	0.0365	816857	0.0008
+0.2	0.1	penetrance_g1	0.1419	0.1441	543032	0.0022
+0.2	0.1	penetrance_g2	0.3125	0.316	140111	0.0035
+0.2	0.1	odds_ratio_carrier (median)	8.0177	7.5749	300	0.4428
+0.2	0.3	penetrance_g0	0.1763	0.1714	835880	0.005
+0.2	0.3	penetrance_g1	0.41	0.4072	533638	0.0028
+0.2	0.3	penetrance_g2	0.6422	0.6412	130482	0.001
+0.2	0.3	odds_ratio_carrier (median)	5.0677	4.9996	300	0.0681

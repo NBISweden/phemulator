@@ -114,3 +114,19 @@ tests find rare-variant signals that single-variant tests miss, as expected for 
 benchmark rare-variant methods. The locus column and the region tests use different multiplicity
 corrections, so compare them as indicative only. Association with non-causal windows
 (`assoc_noncausal_*` in the tsv, 8-15%) reflects long-range LD in this wild population, not miscalibration.
+
+## Binary traits: penetrance
+
+`validate_penetrance.py` checks the liability-threshold mode (`--h2` with `--prevalence`). With one
+causal variant, the genetic value is a function of the genotype, so the penetrance of each
+genotype class has a closed form, `1 - Phi((T - v_g) / sqrt(1 - h2))` with `T = Phi^-1(1 - K)` and
+`v_g = sign(beta) sqrt(h2) (g - mean(g)) / sd(g)`. The script simulates 300 binary phenotypes per
+setting (one common causal variant, 5000 individuals), and compares the penetrance and carrier odds
+ratio that phemulator writes to the JSON with the closed form, pooled over replicates:
+
+    python workflows/validate_penetrance.py
+
+Result (`results/penetrance_validation.tsv`): across the nine genotype-class penetrances (three
+settings), observed and expected differ by at most 0.005 (absolute); the median carrier odds ratio
+is 2.48 vs 2.40, 8.02 vs 7.57 and 5.07 vs 5.00. The odds-ratio differences reflect sampling noise
+(median over replicates against the median of the closed form for each replicate's variant).

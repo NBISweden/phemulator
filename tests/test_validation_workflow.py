@@ -26,3 +26,14 @@ def test_validation_workflow_is_calibrated_and_reproducible(tmp_path):
     assert a["effect_ratio"].between(0.7, 1.3).all()              # effects recovered
     assert a["null_p<0.05"].between(0.03, 0.07).all()             # type I error ~ nominal
     assert a["null_lambda_GC"].between(0.85, 1.15).all()
+
+
+def test_penetrance_matches_liability_model(tmp_path):
+    path = os.path.join(HERE, "..", "workflows", "validate_penetrance.py")
+    spec = importlib.util.spec_from_file_location("validate_penetrance", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.main(["--n-sim", "40", "--n-samples", "2000", "--outdir", str(tmp_path)])
+    t = pd.read_csv(tmp_path / "penetrance_validation.tsv", sep="\t")
+    pen = t[t.quantity.str.startswith("penetrance")]
+    assert len(pen) >= 6 and pen["abs_diff"].max() < 0.04
