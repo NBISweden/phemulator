@@ -18,6 +18,8 @@ work, e.g.:
 
 * Kierczak, M., Rafati, N., Höglund, J. et al. Contribution of rare whole-genome sequencing variants to plasma protein levels and the missing heritability. Nat Commun 13, 2532 (2022). [https://doi.org/10.1038/s41467-022-30208-8](https://doi.org/10.1038/s41467-022-30208-8)
 
+New to the topic? Start with the [gentle introduction](docs/tutorial.md): a little theory and runnable examples.
+
 ## What Phemulator can do for me?
 * you need your genotypes for a number of individuals in bgen-1.2 8-bit format.
 * you need a number of regions, e.g. CDS defined in a bed file.
