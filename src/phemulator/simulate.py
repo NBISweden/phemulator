@@ -4,6 +4,8 @@ import sys
 import numpy as np
 import pandas as pd
 
+from . import classes as cls
+
 
 def get_maf(variant):
     """Minor allele frequency from a PyBGEN ``(info, dosages)`` tuple.
@@ -46,8 +48,18 @@ def fix_gt(gt):
     return gt
 
 
-def validate_regions(bgen, regions, S):
-    """Scan the BGEN once and return regions with enough rare and common variants."""
+def class_specs(S):
+    """Normalised class definitions of ``S``, or None in the default rare/common mode."""
+    return cls.normalise_classes(S.classes) if S.classes else None
+
+
+def validate_regions(bgen, regions, S, annotation=None):
+    """Scan the BGEN once and return regions with enough rare and common variants (or, with
+    ``S.classes``, enough eligible variants for every class)."""
+    specs = class_specs(S)
+    if specs:
+        for region in regions:
+            region["class_counts"] = {c["name"]: 0 for c in specs}
     chrom, position = None, None
     while True:
         try:
@@ -55,6 +67,16 @@ def validate_regions(bgen, regions, S):
             chrom = variant[0].chrom
             position = variant_position(variant[0])
             if position is None:
+                continue
+            if specs:
+                label = cls.annotation_label(variant[0], annotation, position) if annotation else None
+                hits = cls.eligible_classes(specs, label, get_maf(variant))
+                for region in regions:
+                    if region["chromosome"] == chrom and region["start"] <= position <= region["stop"]:
+                        for i in hits:
+                            region["class_counts"][specs[i]["name"]] += 1
+                        if all(region["class_counts"][c["name"]] >= c["num"] for c in specs):
+                            region["is_valid"] = "yes"
                 continue
             kind = classify_maf(get_maf(variant), S.threshold)
             if kind is None:
@@ -75,8 +97,22 @@ def validate_regions(bgen, regions, S):
     return [r for r in regions if r["is_valid"] != "no"]
 
 
-def select_variants(bgen, region, S, rng):
-    """Randomly pick ``num_rare`` rare and ``num_common`` common variants in a region."""
+def select_variants(bgen, region, S, rng, annotation=None):
+    """Randomly pick ``num_rare`` rare and ``num_common`` common variants in a region (or ``num``
+    variants for every class of ``S.classes``)."""
+    specs = class_specs(S)
+    if specs:
+        pools = [[] for _ in specs]
+        for variant in bgen.iter_variants_in_region(region["chromosome"], region["start"], region["stop"]):
+            label = (cls.annotation_label(variant[0], annotation, variant_position(variant[0]))
+                     if annotation else None)
+            for i in cls.eligible_classes(specs, label, get_maf(variant)):
+                pools[i].append((str(variant[0].name), label))
+        try:
+            names, classes, labels = cls.select_from_pools(specs, pools, rng)
+        except ValueError as exc:
+            raise ValueError(f"Region {region['region_name']}: {exc}") from None
+        return {"region": region, "selected_variants": names, "classes": classes, "labels": labels}
     rare, common = [], []
     for variant in bgen.iter_variants_in_region(region["chromosome"], region["start"], region["stop"]):
         kind = classify_maf(get_maf(variant), S.threshold)
@@ -184,7 +220,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         if not 0 <= val <= 1:
             raise ValueError(f"{label} must be between 0 and 1, got {val}")
     for label, val in (("rare_coding", S.rare_coding), ("common_coding", S.common_coding)):
-        if val not in CODINGS:
+        if not S.classes and val not in CODINGS:
             raise ValueError(f"{label} must be one of {', '.join(CODINGS)}, got {val!r}")
     if S.penetrance is not None:
         if not 0 < S.penetrance <= 1 or not 0 <= S.phenocopy < 1:
@@ -197,16 +233,26 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
             raise ValueError("n_cases and n_controls must both be positive")
         if not S.binary:
             raise ValueError("--n_cases/--n_controls need a binary trait (--prevalence or --penetrance)")
-    signed = S.rare_protective_fraction > 0 or S.common_protective_fraction > 0
+    specs = {c["name"]: c for c in class_specs(S)} if S.classes else None
+    if specs:
+        signed = any(c["protective_fraction"] > 0 for c in specs.values())
+    else:
+        signed = S.rare_protective_fraction > 0 or S.common_protective_fraction > 0
     rows = []
     genotypes = []
     y = np.zeros(bgen.nb_samples)
-    for name in variants["selected_variants"]:
+    for n_var, name in enumerate(variants["selected_variants"]):
         variant = bgen.get_variant(name)[0]
         info = variant[0]
         maf = get_maf(variant)
         kind = classify_maf(maf, S.threshold)
-        if kind == "rare":
+        coding = S.rare_coding if kind == "rare" else S.common_coding
+        if specs:
+            spec = specs[variants["classes"][n_var]]
+            kind, coding = spec["name"], spec["coding"]
+            eff = rng.normal(spec["eff_mean"], spec["eff_std_dev"])
+            frac = spec["protective_fraction"]
+        elif kind == "rare":
             eff = rng.normal(S.rare_eff_mean, S.rare_eff_std_dev)
             frac = S.rare_protective_fraction
         else:
@@ -221,13 +267,16 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
             eff *= (2.0 * maf * (1.0 - maf)) ** (S.alpha / 2.0)
         row = {"variant_name": info.name, "chr": info.chrom, "pos": variant_position(info),
                "type": kind, "eff": float(eff), "maf": maf}
+        if specs:
+            row["annotation"] = variants["labels"][n_var]
         if signed:
             row["protective"] = protective
         rows.append(row)
         gt = fix_gt(variant[1])
         genotypes.append(gt)
-        y = y + eff * code_genotype(gt, S.rare_coding if kind == "rare" else S.common_coding)
-    columns = ["variant_name", "chr", "pos", "type", "eff", "maf"] + (["protective"] if signed else [])
+        y = y + eff * code_genotype(gt, coding)
+    columns = (["variant_name", "chr", "pos", "type", "eff", "maf"] + (["annotation"] if specs else [])
+               + (["protective"] if signed else []))
     introduced_fraction = None
     if base is not None:
         ok = np.isfinite(base)

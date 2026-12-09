@@ -64,6 +64,10 @@ class Settings:
             and err_mean/err_sd are ignored. Effects are then reported as ``eff_scaled``.
         prevalence: If set (0 < p < 1), the trait is binary (liability threshold model):
             the top ``p`` fraction of liability become cases.
+        annotation_file / classes: Variant classes (see :mod:`phemulator.classes`): a table with a
+            ``class`` label per variant and a list of class definitions (name, num, label, maf_min,
+            maf_max, eff_mean, eff_std_dev, protective_fraction, coding) that replaces the
+            rare/common pair (num_rare, rare_eff_mean, ... are then ignored).
         alpha: If set, every drawn effect is multiplied by ``(2 p (1 - p)) ** (alpha / 2)``
             (``p`` = the variant's allele frequency), a continuous frequency dependence on top
             of the rare/common distributions. ``alpha = -1`` makes every variant explain about
@@ -105,6 +109,8 @@ class Settings:
     h2_background: float = 0.0
     background_variants: int = 0
     background_chr: str = "all"
+    annotation_file: str = ""
+    classes: Optional[list] = None
 
     @property
     def binary(self):

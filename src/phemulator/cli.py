@@ -10,7 +10,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from . import __version__
+from . import __version__, classes
 from .bed import read_bed_file
 from .genotypes import open_genotypes
 from .kinship import KinshipSampler, VariantBackground, read_background_variants, read_kinship
@@ -92,10 +92,26 @@ def build_parser():
                    help="Genotype coding of rare causal variants in the genetic value.")
     p.add_argument("--common_coding", default=d.common_coding,
                    choices=["additive", "dominant", "recessive"], help="Same for common variants.")
+    p.add_argument("--annotation_file", default=d.annotation_file,
+                   help="CSV/TSV with a `class` label per variant (columns variant_id, or chrom and pos).")
+    p.add_argument("--class", dest="classes", action="append", type=_class_arg, default=None,
+                   metavar="SPEC",
+                   help="Variant class, repeatable; replaces the rare/common pair. "
+                        "SPEC: name=lof,num=2,label=lof|stop,maf_max=0.05,eff_mean=1.5,eff_std_dev=0.2,"
+                        "protective_fraction=0.1,coding=additive (label and maf_* optional).")
     p.add_argument("--alpha", type=float, default=d.alpha,
                    help="Scale each effect by (2p(1-p))^(alpha/2), p = allele frequency; "
                         "-1 gives every variant about the same variance. Default: off.")
     return p
+
+
+def _class_arg(text):
+    if isinstance(text, dict):
+        return text
+    try:
+        return classes.parse_class_option(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def load_config(path):
@@ -117,6 +133,8 @@ def apply_config(parser, cfg):
     types = {a.dest: a.type for a in parser._actions}
     for key, value in cfg.items():
         convert = types.get(key)
+        if key == "classes":
+            continue                       # a list of class definitions, validated when the run starts
         if value is not None and convert is not None:
             if convert is int and isinstance(value, float) and not value.is_integer():
                 parser.error(f"--config: {key} must be an integer, got {value}")
@@ -147,8 +165,14 @@ def run(S):
     regions = read_bed_file(S.bed_regions_path, S.my_chr)
     print(f"Read {len(regions)} region(s) from {S.bed_regions_path}.")
     with open_genotypes(S.bgen_file_path) as bgen:
+        annotation = None
+        if S.annotation_file:
+            try:
+                annotation = classes.load_annotation(S.annotation_file)
+            except (OSError, ValueError) as exc:
+                sys.exit(f"--annotation_file: {exc}")
         t = time.time()
-        valid = validate_regions(bgen, regions, S)
+        valid = validate_regions(bgen, regions, S, annotation)
         print(f"Validated regions in {time.time() - t:.2f}s; {len(valid)} match the criteria.")
         if not valid:
             sys.exit("No region satisfies the simulation criteria (num_common/num_rare/threshold).")
@@ -191,7 +215,7 @@ def run(S):
         for i, idx in enumerate(picks, start=1):
             region = valid[idx]
             print(f"Simulation {i} of {S.num_sim}: region {region['region_name']}")
-            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng,
+            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng, annotation), S, rng,
                                      base=base, background=background)
             ycols[f"y_{i}"] = res["y"]
             sim = {"phenotype": f"y_{i}", "region": region,
@@ -262,6 +286,13 @@ def main(argv=None):
     if not args.bgen_file_path:
         parser.error("--bgen_file_path is required (on the command line or in --config)")
     del args.config
+    if args.classes:
+        try:
+            classes.normalise_classes(args.classes)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not args.annotation_file and any("label" in c for c in args.classes):
+            parser.error("a class with a label needs --annotation_file")
     if args.n_null < 0:
         parser.error("--n_null must be >= 0")
     for label in ("h2", "prevalence"):

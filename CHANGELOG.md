@@ -3,6 +3,9 @@
 ## Unreleased
 
 Added
+- Variant classes: `--annotation_file` (a table with a `class` label per variant) and repeatable `--class`
+  (name, number, annotation label, MAF range, effect distribution, protective fraction, coding) replace the
+  fixed rare/common pair; the truth JSON records each variant's class and label.
 - `phemulator score`: AUC of ranking the causal variant or region (`auc_variant`, `auc_region`); `--curves PREFIX` writes
   pooled ROC, power-against-threshold and power-against-error-rate tables (`--plot` draws them);
   `phemulator plot` overlays several tools. Plotting needs the optional `matplotlib` (`phemulator[plot]`).

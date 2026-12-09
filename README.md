@@ -144,6 +144,8 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--penetrance`, `--phenocopy` | off, 0 | Mendelian binary trait: an individual with at least one copy of any causal allele is a case with probability `--penetrance`, any other with probability `--phenocopy`. No liability or noise model, so not combined with `--h2`, `--prevalence`, a background or `--phenotype_file`. The prevalence follows from the carrier frequency. The JSON reports realised penetrance per causal variant as for liability traits. |
 | `--n_cases`, `--n_controls` | 0, 0 | Case-control ascertainment of a binary trait: sample this many cases and controls per phenotype; everyone else gets `NA` (coded `NA` in the `.pheno`). Realised penetrance in the JSON describes the whole cohort. |
 | `--rare_coding`, `--common_coding` | `additive` | How genotypes enter the genetic value: `additive` (0/1/2), `dominant` (at least one effect allele) or `recessive` (two copies). Recessive coding of rare variants leaves almost no carriers; the run stops if the genetic value has no variance. |
+| `--annotation_file` | – | CSV/TSV with one row per annotated variant: a `class` column (any label, e.g. `lof`, `missense`, `enhancer`) and either `variant_id` (matching the genotype file) or `chrom` and `pos`. |
+| `--class` | – | A variant class, repeatable; replaces the rare/common pair (`--num_rare`, `--rare_eff_mean`, ... are then ignored). `SPEC` is `key=value,...` with `name`, `num`, `label` (annotation labels, `|`-separated; `unannotated` selects variants not in the table), `maf_min`, `maf_max`, `eff_mean`, `eff_std_dev`, `protective_fraction`, `coding`. Also available as a `classes` list in a `--config` file. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
 | `--out` | `./out` | Output directory (created if missing). |
 | `--version` | | Print the version. |
@@ -247,3 +249,19 @@ Rscript shiny/tests/test_model.R   # Shiny explorer: model, config export and (i
 The tests cover MAF/genotype handling, region validation, variant selection, reproducibility with `--seed`, the `--h2` and `--prevalence` modes, the output files, and regressions for the 1.x bugs (allele flip, scalar noise). `tests/data/shiny_default_config.json` is the contract between the two halves: the R tests check that the explorer still exports exactly this file, and the Python tests run it through `phemulator --config`. CI (`.github/workflows/ci.yml`) runs the Python tests on 3.10, 3.12 and 3.13, the R model tests, ruff, and builds the Docker image on every push and pull request.
 
 Note: since version 2.0 the noise term is drawn per individual (earlier versions added one value to everyone), the allele flip is fixed, and the `.json` file is real JSON, so results are not comparable with earlier versions.
+
+### Variant classes from an annotation table
+
+```bash
+phemulator --bgen_file_path cohort.bgen --bed_regions_path genes.bed --h2 0.05 --num_sim 100 \
+  --annotation_file annotation.tsv \
+  --class name=lof,num=1,label=lof,maf_max=0.01,eff_mean=2.0,eff_std_dev=0.3 \
+  --class name=missense,num=3,label=missense,maf_max=0.05,eff_mean=0.8,protective_fraction=0.3 \
+  --class name=common,num=1,maf_min=0.05,eff_mean=0.2,eff_std_dev=0.02
+```
+
+A variant joins a class when its annotation label is one of the class labels (if the class has any) and
+its MAF lies in `(maf_min, maf_max]`. Each class draws `num` distinct variants from its eligible ones in
+the region, a region is only used when every class can be filled, and the JSON records each variant's
+class (`type`) and label (`annotation`). Tools such as VEP or SnpEff can produce the table with a
+one-line script (variant id, consequence mapped to a label).
