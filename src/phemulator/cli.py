@@ -240,6 +240,9 @@ def main(argv=None):
     if argv and argv[0] == "score":           # `phemulator score ...`: score results against the truth
         from .score import main as score_main
         return score_main(argv[1:])
+    if argv and argv[0] == "plot":            # `phemulator plot --curves a=PREFIX b=PREFIX --out fig.png`
+        from .score import plot_main
+        return plot_main(argv[1:])
     if argv and argv[0] == "index":           # `phemulator index FILE.bgen ...`: write the .bgi index
         from .bgen_index import main as index_main
         return index_main(argv[1:])

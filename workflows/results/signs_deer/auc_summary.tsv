@@ -1,0 +1,4 @@
+scenario	method	n_phenotypes	auc_region	power_fwer_0.05
+rare_only_signs_h2_0.02	single	300	0.9995	0.9933
+rare_only_signs_h2_0.02	burden	300	0.9536	0.5767
+rare_only_signs_h2_0.02	skat	300	1.0	1.0

@@ -1,0 +1,10 @@
+scenario	method	n_phenotypes	auc_region	power_fwer_0.05
+mixed_h2_0.05	single	100	0.9985	1.0
+mixed_h2_0.05	burden	100	0.6903	0.24
+mixed_h2_0.05	skat	100	0.9321	0.63
+rare_only_h2_0.01	single	100	0.9188	0.36
+rare_only_h2_0.01	burden	100	0.5656	0.02
+rare_only_h2_0.01	skat	100	0.76	0.11
+rare_only_h2_0.02	single	100	0.9973	0.96
+rare_only_h2_0.02	burden	100	0.6172	0.07
+rare_only_h2_0.02	skat	100	0.8369	0.39

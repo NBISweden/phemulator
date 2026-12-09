@@ -76,12 +76,16 @@ def main(argv=None):
             t = pd.read_csv(out + ".FamScore.assoc", sep="\t")
             for ext in (".FamScore.assoc", ".log"):
                 os.remove(out + ext)
-            return t["Pvalue"].astype(float).to_numpy()
+            # rvtests lists variants by position, our matrix is in BGEN order: align by position
+            # (variants sharing a position are dropped from the comparison)
+            s = pd.Series(t["Pvalue"].astype(float).to_numpy(), index=t["POS"].astype(int))
+            return s[~s.index.duplicated(keep=False)]
 
         with ThreadPoolExecutor(a.jobs) as ex:
-            P_rv = np.array(list(ex.map(job, N.columns))).T
+            rv_p = list(ex.map(job, N.columns))
         P_naive = marginal_scan(Gf, N.to_numpy())[1]
         P_ours, _ = mm.scan(N.to_numpy())
+        P_rv = np.array([x.to_numpy() for x in rv_p]).T       # rvtests rows (own order)
         for label, P in (("marginal", P_naive), ("mixed model (this repository, GRM)", P_ours),
                          ("rvtests famScore (own BN kinship)", P_rv)):
             rows.append({"scenario": scen, "analysis": label, "n_null": N.shape[1],
@@ -89,10 +93,18 @@ def main(argv=None):
                              [lambda_gc(P[:, k]) for k in range(P.shape[1])])),
                          "type_I_p005": float((P < 0.05).mean())})
             print(rows[-1], flush=True)
-        if P_rv.shape == P_ours.shape:
-            r = np.corrcoef(-np.log10(np.clip(P_rv, 1e-300, 1)).ravel(),
-                            -np.log10(np.clip(P_ours, 1e-300, 1)).ravel())[0, 1]
-            print(f"{scen}: correlation of -log10 P, rvtests vs this repository: {r:.3f}")
+        key = pd.Series(np.arange(in_chr.sum()), index=pos[in_chr].astype(int))
+        key = key[~key.index.duplicated(keep=False)]
+        common = rv_p[0].index.intersection(key.index)
+        mine = np.column_stack([P_ours[key[common].to_numpy(), k] for k in range(P_ours.shape[1])])
+        theirs = np.column_stack([x[common].to_numpy() for x in rv_p])
+        a_, b_ = (-np.log10(np.clip(v, 1e-300, 1)) for v in (mine, theirs))
+        r_all = float(np.corrcoef(a_.ravel(), b_.ravel())[0, 1])
+        r_ph = float(np.median([np.corrcoef(a_[:, k], b_[:, k])[0, 1] for k in range(a_.shape[1])]))
+        rows[-1]["corr_log10p_with_ours"] = r_all
+        rows[-1]["median_per_phenotype_corr"] = r_ph
+        print(f"{scen}: {len(common)} variants matched by position; correlation of -log10 P, rvtests vs "
+              f"this repository: {r_all:.3f} (median per phenotype {r_ph:.3f})", flush=True)
     table = pd.DataFrame(rows)
     table.to_csv(os.path.join(a.outdir, "kinship_rvtests_check.tsv"), sep="\t", index=False,
                  float_format="%.4g")

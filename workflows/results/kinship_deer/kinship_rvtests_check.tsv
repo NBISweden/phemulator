@@ -1,10 +1,10 @@
-scenario	analysis	n_null	n_variants	lambda_gc	type_I_p005
-background_none_0	marginal	50	1127	1.002	0.05287
-background_none_0	mixed model (this repository, GRM)	50	1127	0.9931	0.05068
-background_none_0	rvtests famScore (own BN kinship)	50	1127	0.9984	0.05017
-background_matrix_0.5	marginal	50	1127	3.527	0.2949
-background_matrix_0.5	mixed model (this repository, GRM)	50	1127	0.9972	0.04972
-background_matrix_0.5	rvtests famScore (own BN kinship)	50	1127	1.032	0.05031
-background_variants_0.5	marginal	50	1127	3.409	0.2927
-background_variants_0.5	mixed model (this repository, GRM)	50	1127	1.046	0.05391
-background_variants_0.5	rvtests famScore (own BN kinship)	50	1127	1.011	0.05402
+scenario	analysis	n_null	n_variants	lambda_gc	type_I_p005	corr_log10p_with_ours	median_per_phenotype_corr
+background_none_0	marginal	50	1127	1.002	0.05287		
+background_none_0	mixed model (this repository, GRM)	50	1127	0.9931	0.05068		
+background_none_0	rvtests famScore (own BN kinship)	50	1123	0.9996	0.05013	0.9997	1
+background_matrix_0.5	marginal	50	1127	3.527	0.2949		
+background_matrix_0.5	mixed model (this repository, GRM)	50	1127	0.9972	0.04972		
+background_matrix_0.5	rvtests famScore (own BN kinship)	50	1123	1.029	0.05024	0.9479	0.9486
+background_variants_0.5	marginal	50	1127	3.409	0.2927		
+background_variants_0.5	mixed model (this repository, GRM)	50	1127	1.046	0.05391		
+background_variants_0.5	rvtests famScore (own BN kinship)	50	1123	1.013	0.054	0.9507	0.9501

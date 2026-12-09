@@ -177,6 +177,23 @@ those of the simulation (the BED path stored in the JSON, or `--regions`). The s
   rate for every method (threshold: 95th percentile over null phenotypes of the largest -log10 P across
   regions), plus `type_I_p005` and `fwer_bonferroni`.
 
+- `auc_variant`, `auc_region`: the probability that a causal variant (or the causal region) is ranked above
+  a non-causal one by -log10 P, averaged over phenotypes. It needs no threshold, so it compares methods
+  whatever their correction. 0.5 is chance.
+
+With `--curves PREFIX` the run also writes the pooled **ROC** (`PREFIX.roc_variant.tsv`,
+`PREFIX.roc_region.tsv`), **power against threshold** (`PREFIX.power_threshold.tsv`) and, with `--null`,
+**power against the family-wise error rate** calibrated on the null phenotypes
+(`PREFIX.power_fwer.tsv`), and with `--plot` a figure `PREFIX.png`. To overlay several tools:
+
+```bash
+phemulator score ... --curves out/plink --null ...        # once per tool
+phemulator plot --curves plink2=out/plink rvtests=out/rvtests --out compare.png
+```
+
+Plotting needs matplotlib (`pip install "phemulator[plot]"`); the tables do not. The error-rate curve can
+only be as fine as the number of null phenotypes (1/100 with 100).
+
 Run on the PLINK 2 results of our red deer comparison it reproduces the published numbers
 (`workflows/README.md`).
 

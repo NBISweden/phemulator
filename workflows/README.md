@@ -158,6 +158,27 @@ array that is rarely possible: the window is found in 13% of the phenotypes agai
 variants present, and most significant variants are elsewhere. This is the kind of question `--mask_causal`
 is for (does the array tag the rare variants a sequencing study would find?).
 
+## ROC, AUC and power curves
+
+`make_curves.py` turns the saved window P values of the comparison into AUC (probability that the causal
+window ranks above the other windows, mean over phenotypes), pooled ROC curves and power curves at the
+same error rate, per scenario and method (`results/*/auc_summary.tsv`, `curves_<scenario>.png`; the same
+curves come from `phemulator score --curves` for any tool). AUC against the calibrated power at 5%:
+
+| Data | Scenario | Single variant | burden | SKAT |
+|---|---|---|---|---|
+| deer | rare, h2 0.01 | 0.994 (0.76) | 0.999 (0.96) | 0.999 (0.97) |
+| deer | mixed signs, h2 0.02 | 1.000 (0.99) | 0.954 (0.58) | 1.000 (1.00) |
+| 1000 Genomes | rare, h2 0.01 | 0.919 (0.36) | 0.566 (0.02) | 0.760 (0.11) |
+| 1000 Genomes | rare, h2 0.02 | 0.997 (0.96) | 0.617 (0.07) | 0.837 (0.39) |
+| 1000 Genomes | mixed, h2 0.05 | 0.999 (1.00) | 0.690 (0.24) | 0.932 (0.63) |
+
+AUC separates the methods where calibrated power cannot: in the 1000 Genomes data the burden test ranks the
+causal window only slightly above chance (0.57 to 0.69), SKAT is in between and the single-variant test is
+near-perfect, while in the deer data every method ranks the causal window first (0.99 or more) and the
+differences are in power at a fixed error rate. AUC was not computed for the first deer runs at other
+heritabilities in this table; see `auc_summary.tsv` for all scenarios.
+
 ## Effects of mixed sign (`--rare_protective_fraction`)
 
 Red deer chromosome 1, 300 phenotypes, three rare causal variants per window, h2 = 0.02, each effect
@@ -221,7 +242,13 @@ python workflows/validate_kinship.py --bgen data/Rum_recoded_repos.bgen \
   depends on what counts as a discovery, and phemulator's truth file lets the user score either.
 - The mixed model is my own implementation (REML variance ratio, then generalised least squares). An
   independent check with rvtests, which estimates its own kinship matrix, is in
-  `check_kinship_rvtests.py` (`results/kinship_deer/kinship_rvtests_check.tsv`).
+  `check_kinship_rvtests.py` (`results/kinship_deer/kinship_rvtests_check.tsv`). rvtests was calibrated
+  with its own kinship matrix (lambda_GC 1.01-1.03 where the marginal analysis gives 3.4-3.5), and its P
+  values match ours once the variants are matched by position: the correlation of -log10 P is 1.000
+  without a background (the same model) and 0.95 with one (a different matrix: rvtests uses its own
+  Balding-Nichols estimate from autosomes 1-22, we use the genomic relationship matrix of all
+  autosomes). An earlier version of the check compared the lists in the wrong order (rvtests sorts by
+  position, our scan keeps the BGEN order) and reported 0.55-0.59.
 - Permuted null phenotypes would not have shown any of this, which is why `--n_null` draws null
   phenotypes from the background model when a background is given.
 

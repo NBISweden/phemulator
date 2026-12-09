@@ -26,6 +26,8 @@ import sys
 import numpy as np
 import pandas as pd
 
+from . import curves as cv
+
 LEVEL = {"plink2": "variant", "tsv": "variant", "rvtests": "region"}
 
 
@@ -114,12 +116,14 @@ def _paths(pattern, sims):
     return [pattern.format(phenotype=s["phenotype"], index=s["phenotype"].split("_")[-1]) for s in sims]
 
 
-def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **cols):
+def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, curves=False, **cols):
     """Score a set of result files against ``truth`` (output of :func:`read_truth`).
 
     ``results`` and ``null`` are path patterns with ``{phenotype}`` (``y_1``) and/or ``{index}``
     (``1``) placeholders; ``null`` is optional and enables the calibrated power and type I error.
-    Returns a one-row DataFrame.
+    Returns a one-row DataFrame, or ``(table, curves)`` with ``curves=True`` (a dict of DataFrames: ROC
+    at variant and region level, power against threshold and, with ``null``, against family-wise error
+    rate; see :mod:`phemulator.curves`).
     """
     if regions is None:
         regions = read_regions(truth["settings"]["bed_regions_path"])
@@ -143,8 +147,16 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **c
     causal_region = [s["region"] for s in sims]
     row["power_region_bonferroni"] = float(np.mean(
         [real_reg.at[w, k] < alpha / n_reg for k, w in enumerate(causal_region)]))
+    stat_reg = cv.stat_from_p(real_reg.to_numpy())                 # regions x phenotypes
+    region_pos = np.array([stat_reg[real_reg.index.get_loc(w), k] for k, w in enumerate(causal_region)])
+    region_labels = [(real_reg.index == w) for w in causal_region]
+    row["auc_region"] = float(np.nanmean([cv.auc(stat_reg[:, k], region_labels[k])
+                                          for k in range(len(sims))]))
+    curve_set = {"roc_region": cv.roc([stat_reg[:, k] for k in range(len(sims))], region_labels),
+                 "power_threshold": cv.power_vs_threshold(region_pos)}
     if level == "variant":
         hits, region_hits, fdps, n_missing = [], [], [], 0
+        v_stats, v_labels = [], []
         for (tab, rmin), s in zip(real, sims):
             m = tab["p"].notna().sum()
             thr = alpha / m
@@ -152,11 +164,15 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **c
             present = [c for c in s["causal"] if c in p.index]      # masked variants cannot be tested
             n_missing += len(s["causal"]) - len(present)
             hits.extend(bool(p[c] < thr) for c in present)
+            v_stats.append(cv.stat_from_p(p.to_numpy()))
+            v_labels.append(p.index.isin(s["causal"]))
             reg = region_of_variants(tab, regions)
             in_region = (reg == s["region"]).to_numpy()
             region_hits.append(bool(tab.loc[in_region, "p"].min() < thr) if in_region.any() else False)
             sig = (tab["p"] < thr).to_numpy()
             fdps.append(float((sig & ~in_region).sum() / sig.sum()) if sig.any() else np.nan)
+        row["auc_variant"] = float(np.nanmean([cv.auc(a, b) for a, b in zip(v_stats, v_labels)]))
+        curve_set["roc_variant"] = cv.roc(v_stats, v_labels)
         row["n_variants_tested"] = int(real[0][0]["p"].notna().sum())
         row["n_causal_not_tested"] = n_missing
         row["power_variant"] = float(np.mean(hits)) if hits else np.nan
@@ -167,6 +183,8 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **c
         null_reg = pd.DataFrame({k: r[1] for k, r in enumerate(nul)})
         pw, thr = calibrated_power(real_reg, null_reg, causal_region)
         row["power_calibrated"], row["calibration_threshold_log10p"] = pw, round(thr, 3)
+        null_max = cv.stat_from_p(null_reg.to_numpy()).max(axis=0)
+        curve_set["power_fwer"] = cv.power_vs_fwer(region_pos, null_max)
         row["n_null_phenotypes"] = null_reg.shape[1]
         if level == "variant":
             allp = np.concatenate([t[0]["p"].dropna().to_numpy() for t in nul])
@@ -177,7 +195,8 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **c
             vals = null_reg.to_numpy().ravel()
             row["type_I_p005"] = float(np.nanmean(vals < 0.05))
             row["fwer_bonferroni"] = float((null_reg.min(axis=0) < alpha / n_reg).mean())
-    return pd.DataFrame([row])
+    table = pd.DataFrame([row])
+    return (table, curve_set) if curves else table
 
 
 # ---------------------------------------------------------------------------------- CLI
@@ -195,6 +214,10 @@ def build_parser():
     for name in ("--id-col", "--p-col", "--chrom-col", "--pos-col"):
         p.add_argument(name, help="tsv format: column name.")
     p.add_argument("--out", help="Write the summary here (TSV); it is always printed.")
+    p.add_argument("--curves", metavar="PREFIX",
+                   help="Also write ROC, power-against-threshold and power-against-error-rate curves "
+                        "to PREFIX.<curve>.tsv (and a PNG with --plot).")
+    p.add_argument("--plot", action="store_true", help="With --curves: draw PREFIX.png (needs matplotlib).")
     return p
 
 
@@ -205,13 +228,44 @@ def main(argv=None):
     cols = {k: v for k, v in (("id_col", a.id_col), ("p_col", a.p_col),
                               ("chrom_col", a.chrom_col), ("pos_col", a.pos_col)) if v}
     try:
-        table = score(truth, a.results, a.format, a.null, regions, a.alpha, **cols)
+        table, curve_set = score(truth, a.results, a.format, a.null, regions, a.alpha, curves=True, **cols)
     except (OSError, ValueError, KeyError) as exc:
         sys.exit(f"score failed: {exc}")
     print(table.T.to_string(header=False))
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         table.to_csv(a.out, sep="\t", index=False)
+    if a.curves:
+        os.makedirs(os.path.dirname(os.path.abspath(a.curves)), exist_ok=True)
+        cv.write_curves(curve_set, a.curves)
+        if a.plot:
+            try:
+                print("Wrote", cv.plot_curves({os.path.basename(a.curves): curve_set}, a.curves + ".png"))
+            except ImportError as exc:
+                sys.exit(str(exc))
+    return 0
+
+
+def plot_main(argv=None):
+    ap = argparse.ArgumentParser(prog="phemulator plot", description="Overlay the curves of several "
+                                 "methods written by `phemulator score --curves`.")
+    ap.add_argument("--curves", nargs="+", required=True, metavar="NAME=PREFIX",
+                    help="One entry per method, e.g. plink2=out/plink burden=out/rvtests.")
+    ap.add_argument("--out", required=True, help="Figure file (.png or .pdf).")
+    ap.add_argument("--title")
+    a = ap.parse_args(argv)
+    methods = {}
+    for item in a.curves:
+        name, _, prefix = item.partition("=")
+        if not prefix:
+            sys.exit(f"{item!r}: expected NAME=PREFIX")
+        methods[name] = cv.read_curves(prefix)
+        if not methods[name]:
+            sys.exit(f"no curve files found for prefix {prefix!r}")
+    try:
+        print("Wrote", cv.plot_curves(methods, a.out, a.title))
+    except ImportError as exc:
+        sys.exit(str(exc))
     return 0
 
 

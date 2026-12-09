@@ -214,6 +214,8 @@ def main(argv=None):
                 for key in ("burden", "skat"):
                     mats[key][(kind, k)] = rv[(kind, k)][key].reindex(wins)
         causal_win = [sim["region"]["region_name"] for sim in sims]
+        pd.DataFrame({"phenotype": [f"y_{k + 1}" for k in range(n)], "window": causal_win}).to_csv(
+            os.path.join(args.outdir, f"causal_windows_{scen}.tsv"), sep="\t", index=False)
         cal = {}
         for key, d in mats.items():
             real = pd.DataFrame({k: d[("real", k)] for k in range(n)})
