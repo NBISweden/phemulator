@@ -85,7 +85,8 @@ ui <- page_sidebar(
           slider("rare_eff_mean", "Effect mean:", -5, 5, 0.1, d$rare_eff_mean),
           slider("rare_eff_std_dev", "Effect SD:", 0, 3, 0.05, d$rare_eff_std_dev)
         ),
-        slider("rare_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$rare_protective_fraction)
+        slider("rare_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$rare_protective_fraction),
+        selectInput("rare_coding", "Genotype coding:", c("additive", "dominant", "recessive"), d$rare_coding)
       ),
 
       accordion_panel(
@@ -96,7 +97,8 @@ ui <- page_sidebar(
           slider("common_eff_mean", "Effect mean:", -5, 5, 0.05, d$common_eff_mean),
           slider("common_eff_std_dev", "Effect SD:", 0, 3, 0.01, d$common_eff_std_dev)
         ),
-        slider("common_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$common_protective_fraction)
+        slider("common_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$common_protective_fraction),
+        selectInput("common_coding", "Genotype coding:", c("additive", "dominant", "recessive"), d$common_coding)
       ),
 
       accordion_panel(
@@ -126,7 +128,28 @@ ui <- page_sidebar(
           )),
         checkboxInput("use_prevalence", "Binary trait (liability threshold)", d$use_prevalence),
         conditionalPanel("input.use_prevalence",
-          slider("prevalence", "Prevalence:", 0.01, 0.5, 0.01, d$prevalence))
+          slider("prevalence", "Prevalence:", 0.01, 0.5, 0.01, d$prevalence)),
+        checkboxInput("use_penetrance", "Binary trait (Mendelian: fixed penetrance for carriers)", d$use_penetrance),
+        conditionalPanel("input.use_penetrance",
+          slider("penetrance", "Penetrance (carriers of any causal allele):", 0.01, 1, 0.01, d$penetrance),
+          slider("phenocopy", "Phenocopy rate (non-carriers):", 0, 0.5, 0.01, d$phenocopy),
+          p("Replaces the liability model: no h2 or prevalence. The prevalence follows from the ",
+            "carrier frequency.", class = "text-muted small")),
+        checkboxInput("use_ascertainment", "Case-control ascertainment (binary traits)", d$use_ascertainment),
+        conditionalPanel("input.use_ascertainment",
+          layout_columns(
+            numericInput("n_cases", "Cases:", d$n_cases, min = 1, step = 50),
+            numericInput("n_controls", "Controls:", d$n_controls, min = 1, step = 50)),
+          p("Everyone else gets NA. Needs enough cases in the preview cohort (raise the number of ",
+            "individuals or the prevalence).", class = "text-muted small"))
+      ),
+
+      accordion_panel(
+        "Extra files from the tool",
+        numericInput("n_null", "Null phenotypes to write (0 = none):", d$n_null, min = 0, step = 50),
+        checkboxInput("mask_causal", "Write the list of causal variants (to analyse without them)", d$mask_causal),
+        p("Relatedness (kinship background), spike-in on a real phenotype and VCF input depend on the ",
+          "real cohort and are only available in the command-line tool.", class = "text-muted small")
       ),
 
       accordion_panel(
@@ -199,7 +222,7 @@ server <- function(input, output, session) {
     tryCatch(simulate_replicates(p), error = function(e) validate(need(FALSE, conditionMessage(e))))
   })
 
-  binary <- reactive(isTRUE(params()$use_prevalence))
+  binary <- reactive(isTRUE(params()$use_prevalence) || isTRUE(params()$use_penetrance))
 
   # --- value boxes ---------------------------------------------------------------------------
   output$varexp_value <- renderText(sprintf("%.0f%%", 100 * mean(sim()$varexp, na.rm = TRUE)))
@@ -214,17 +237,20 @@ server <- function(input, output, session) {
   output$variants_detail <- renderText(sprintf("rare variants: MAF up to %.2f", params()$threshold))
   output$trait_value <- renderText({
     y <- sim()$first$y
-    if (binary()) sprintf("%.0f%% cases", 100 * mean(y)) else sprintf("SD %.2f", sd(y))
+    if (binary()) sprintf("%.0f%% cases", 100 * mean(y, na.rm = TRUE)) else sprintf("SD %.2f", sd(y))
   })
   output$trait_detail <- renderText({
     p <- params()
-    if (isTRUE(p$use_h2)) sprintf("noise scaled to h2 = %.2f", p$h2)
+    if (isTRUE(p$use_ascertainment)) sprintf("ascertained: %d cases + %d controls of %d", p$n_cases, p$n_controls, length(sim()$first$y))
+    else if (isTRUE(p$use_penetrance)) sprintf("Mendelian: penetrance %.2f, phenocopy %.2f", p$penetrance, p$phenocopy)
+    else if (isTRUE(p$use_h2)) sprintf("noise scaled to h2 = %.2f", p$h2)
     else sprintf("noise ~ N(%.2f, %.2f)", p$err_mean, p$err_sd)
   })
 
   # --- plots ---------------------------------------------------------------------------------
   output$phenos <- renderPlot({
     x <- data.frame(phenos = sim()$first$y)
+    x <- x[!is.na(x$phenos), , drop = FALSE]
     if (binary()) {
       x$status <- factor(x$phenos, levels = 0:1, labels = c("control", "case"))
       ggplot(x, aes(x = status, fill = status)) + geom_bar() +
@@ -255,6 +281,7 @@ server <- function(input, output, session) {
   })
 
   output$errors <- renderPlot({
+    validate(need(!is.null(sim()$first$errors), "No noise in the Mendelian model."))
     ggplot(data.frame(errors = sim()$first$errors), aes(x = errors)) +
       geom_histogram(colour = "white", fill = pal[["noise"]], bins = 30) +
       labs(x = "noise", y = "count")

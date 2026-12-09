@@ -127,4 +127,43 @@ cfg1 <- jsonlite::fromJSON(config_json(modifyList(p, list(rare_protective_fracti
 expect(isTRUE(cfg1$rare_protective_fraction == 0.25) && is.null(cfg1$common_protective_fraction),
        "protective fraction exported when > 0")
 
+# --- coding, Mendelian trait, ascertainment, extra files ---------------------------------------------
+pc <- modifyList(p, list(num_rare = 0L, num_common = 2L, N = 400L, maf_common = 0.3))
+G <- matrix(c(0, 1, 2, 0, 1, 2), ncol = 2)
+expect(identical(as.numeric(code_genotypes(G, c("common", "common"),
+         modifyList(pc, list(common_coding = "dominant")))[, 1]), c(0, 1, 1)), "dominant coding is carrier status")
+expect(identical(as.numeric(code_genotypes(G, c("common", "common"),
+         modifyList(pc, list(common_coding = "recessive")))[, 1]), c(0, 0, 1)), "recessive coding is two copies")
+expect(identical(code_genotypes(G, c("common", "common"), pc), G), "additive coding changes nothing")
+
+pm <- modifyList(p, list(use_penetrance = TRUE, penetrance = 0.9, phenocopy = 0.02, N = 20000L,
+                         num_rare = 1L, num_common = 1L, maf_rare = 0.04, maf_common = 0.3))
+set.seed(5); sm <- simulate_once(pm)
+carrier <- rowSums(sm$G > 0) > 0
+expect(all(sm$y %in% c(0, 1)) && is.null(sm$errors), "Mendelian trait is binary and has no noise")
+expect(close_to(mean(sm$y[carrier]), 0.9, 0.02) && close_to(mean(sm$y[!carrier]), 0.02, 0.01),
+       "Mendelian: carriers have the penetrance, non-carriers the phenocopy rate")
+expect(length(check_params(modifyList(pm, list(use_h2 = TRUE)))) == 1 &&
+       length(check_params(modifyList(pm, list(use_prevalence = TRUE)))) == 1,
+       "Mendelian trait is rejected together with h2 or the liability threshold")
+
+pa <- modifyList(p, list(use_prevalence = TRUE, prevalence = 0.3, N = 2000L, use_ascertainment = TRUE,
+                         n_cases = 100L, n_controls = 150L, use_h2 = TRUE))
+set.seed(2); sa <- simulate_once(pa)
+expect(sum(sa$y == 1, na.rm = TRUE) == 100 && sum(sa$y == 0, na.rm = TRUE) == 150 && sum(is.na(sa$y)) == 1750,
+       "ascertainment keeps the requested numbers and NA elsewhere")
+expect(inherits(try(simulate_once(modifyList(pa, list(n_cases = 5000L))), silent = TRUE), "try-error"),
+       "ascertaining more cases than exist is an error")
+expect(length(check_params(modifyList(p, list(use_ascertainment = TRUE)))) == 1,
+       "ascertainment needs a binary trait")
+
+cfg2 <- jsonlite::fromJSON(config_json(modifyList(p, list(common_coding = "recessive", use_penetrance = TRUE,
+          penetrance = 0.7, phenocopy = 0, use_ascertainment = TRUE, n_cases = 50L, n_controls = 60L,
+          n_null = 20L, mask_causal = TRUE))))
+expect(cfg2$common_coding == "recessive" && is.null(cfg2$rare_coding) && cfg2$penetrance == 0.7 &&
+       is.null(cfg2$phenocopy) && cfg2$n_cases == 50 && cfg2$n_controls == 60 && cfg2$n_null == 20 &&
+       isTRUE(cfg2$mask_causal), "new options are exported only when switched on")
+expect(!any(c("rare_coding", "penetrance", "n_cases", "n_null", "mask_causal") %in% names(cfg0)),
+       "new options are omitted from the default config (golden config unchanged)")
+
 cat(sprintf("All %d R checks passed.\n", n_ok))

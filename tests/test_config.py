@@ -89,3 +89,16 @@ def test_bgen_is_still_required(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         main(["--config", str(cfg)])
     assert e.value.code == 2 and "--bgen_file_path is required" in capsys.readouterr().err
+
+
+def test_explorer_config_with_the_newer_options_runs(toy, tmp_path):
+    """The options the explorer can export beyond the defaults are accepted by --config."""
+    cfg = {"num_rare": 1, "num_common": 1, "num_sim": 3, "common_coding": "recessive",
+           "rare_coding": "dominant", "penetrance": 0.7, "phenocopy": 0.02, "n_cases": 5,
+           "n_controls": 6, "n_null": 4, "mask_causal": True, "common_protective_fraction": 0.5}
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(cfg))
+    out = tmp_path / "o"
+    main(["--config", str(path), "--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"],
+          "--my_chr", "all", "--seed", "1", "--out", str(out)])
+    assert list(out.glob("*.causal_variants.txt")) and list(out.glob("*.null.pheno"))

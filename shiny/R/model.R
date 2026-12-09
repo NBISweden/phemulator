@@ -9,7 +9,11 @@
 # * default noise:  e ~ N(err_mean, err_sd), drawn per individual
 # * with h2:        genetic value standardised and scaled to variance h2, noise variance 1 - h2
 # * with alpha:     each effect is multiplied by (2p(1-p))^(alpha/2); here p is the class MAF
+# * coding:  genotypes enter the genetic value as additive (0/1/2), dominant (>0) or recessive (==2)
 # * with prevalence: the top `prevalence` fraction of y become cases (liability threshold)
+# * Mendelian:   carriers of any causal allele are cases with probability `penetrance`, the others
+#                with probability `phenocopy` (no h2, no prevalence)
+# * ascertainment: for a binary trait keep n_cases cases and n_controls controls, the rest are NA
 #
 # The explorer draws *typical* genotypes (binomial, i.e. Hardy-Weinberg, at one MAF per class),
 # whereas the CLI uses the real variants of a region. Parameter names match the CLI settings.
@@ -23,10 +27,14 @@ default_params <- function() {
     rare_eff_mean = 2, rare_eff_std_dev = 0.3,
     common_eff_mean = 0.3, common_eff_std_dev = 0.01,
     rare_protective_fraction = 0, common_protective_fraction = 0,  # P(sign reversed), per class
+    rare_coding = "additive", common_coding = "additive",         # additive, dominant or recessive
     err_mean = 0.05, err_sd = 0.01,
     use_h2 = FALSE, h2 = 0.3,
     use_prevalence = FALSE, prevalence = 0.1,
     use_alpha = FALSE, alpha = -1,   # effect * (2p(1-p))^(alpha/2), as in the CLI
+    use_penetrance = FALSE, penetrance = 0.8, phenocopy = 0.01,   # Mendelian binary trait
+    use_ascertainment = FALSE, n_cases = 500L, n_controls = 500L,
+    n_null = 0L, mask_causal = FALSE,  # extra files written by the CLI (export only)
     num_sim = 30L,                   # replicate phenotypes
     seed = 1L                        # fixes the preview only; not exported
   )
@@ -44,7 +52,23 @@ check_params <- function(p) {
   if (p$maf_common <= p$threshold) {
     problems <- c(problems, "Common MAF must be above the MAF threshold.")
   }
+  if (isTRUE(p$use_penetrance) && (isTRUE(p$use_h2) || isTRUE(p$use_prevalence))) {
+    problems <- c(problems, "A Mendelian trait cannot be combined with h2 or the liability threshold.")
+  }
+  if (isTRUE(p$use_ascertainment) && !(isTRUE(p$use_prevalence) || isTRUE(p$use_penetrance))) {
+    problems <- c(problems, "Ascertainment needs a binary trait.")
+  }
   problems
+}
+
+# Genotypes as they enter the genetic value.
+code_genotypes <- function(G, type, p) {
+  coding <- ifelse(type == "rare", p$rare_coding, p$common_coding)
+  for (j in seq_len(ncol(G))) {
+    if (coding[j] == "dominant") G[, j] <- as.numeric(G[, j] > 0)
+    if (coding[j] == "recessive") G[, j] <- as.numeric(G[, j] == 2)
+  }
+  G
 }
 
 # One simulated cohort. Returns genotypes, effects, noise, phenotype and the liability.
@@ -60,10 +84,14 @@ simulate_once <- function(p) {
   frac <- ifelse(type == "rare", p$rare_protective_fraction, p$common_protective_fraction)
   if (any(frac > 0)) beta <- ifelse(runif(m) < frac, -beta, beta)  # no draw when off, as in the CLI
   if (isTRUE(p$use_alpha)) beta <- beta * (2 * maf * (1 - maf))^(p$alpha / 2)
-  g <- as.numeric(G %*% beta)
+  g <- as.numeric(code_genotypes(G, type, p) %*% beta)
 
   beta_scaled <- NULL
-  if (isTRUE(p$use_h2)) {
+  if (isTRUE(p$use_penetrance)) {
+    carrier <- rowSums(G > 0) > 0
+    errors <- NULL
+    y <- rbinom(p$N, 1, ifelse(carrier, p$penetrance, p$phenocopy))
+  } else if (isTRUE(p$use_h2)) {
     sd_g <- sqrt(mean((g - mean(g))^2))
     if (!is.finite(sd_g) || sd_g == 0) {
       stop("The genetic value has zero variance (too few variants, MAF too low or effects zero); ",
@@ -81,6 +109,16 @@ simulate_once <- function(p) {
   liability <- y
   if (isTRUE(p$use_prevalence)) {
     y <- as.integer(y > quantile(y, 1 - p$prevalence, names = FALSE))
+  }
+  if (isTRUE(p$use_ascertainment)) {
+    cases <- which(y == 1); controls <- which(y == 0)
+    if (length(cases) < p$n_cases || length(controls) < p$n_controls) {
+      stop(sprintf("Cannot ascertain %d cases and %d controls: the cohort has %d cases and %d controls.",
+                   p$n_cases, p$n_controls, length(cases), length(controls)))
+    }
+    keep <- c(sample(cases, p$n_cases), sample(controls, p$n_controls))
+    y_all <- y
+    y <- rep(NA_integer_, length(y_all)); y[keep] <- y_all[keep]
   }
   list(G = G, beta = beta, beta_scaled = beta_scaled, type = type, maf = maf,
        errors = errors, y = y, liability = liability)
@@ -129,6 +167,18 @@ make_config <- function(p) {
   if (isTRUE(p$use_h2)) cfg$h2 <- p$h2
   if (isTRUE(p$use_prevalence)) cfg$prevalence <- p$prevalence
   if (isTRUE(p$use_alpha)) cfg$alpha <- p$alpha
+  if (p$rare_coding != "additive") cfg$rare_coding <- p$rare_coding
+  if (p$common_coding != "additive") cfg$common_coding <- p$common_coding
+  if (isTRUE(p$use_penetrance)) {
+    cfg$penetrance <- p$penetrance
+    if (p$phenocopy > 0) cfg$phenocopy <- p$phenocopy
+  }
+  if (isTRUE(p$use_ascertainment)) {
+    cfg$n_cases <- as.integer(p$n_cases)
+    cfg$n_controls <- as.integer(p$n_controls)
+  }
+  if (p$n_null > 0) cfg$n_null <- as.integer(p$n_null)
+  if (isTRUE(p$mask_causal)) cfg$mask_causal <- TRUE
   cfg
 }
 

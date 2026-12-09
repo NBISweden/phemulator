@@ -30,9 +30,11 @@ work, e.g.:
 
 ## Parameter explorer (Shiny app)
 
-The app in `shiny/` previews the additive model for a chosen set of parameters: how many rare and common causal variants, their effect-size distributions, noise or a target heritability (`h2`), and an optional binary trait. It plots the simulated phenotypes, effects, noise and the variance explained across repeated simulations. Its model mirrors the command-line tool (`shiny/R/model.R`), and it exports the parameters as a config file for it.
+The app in `shiny/` previews the additive model for a chosen set of parameters: how many rare and common causal variants, their effect-size distributions, noise or a target heritability (`h2`), effects of mixed sign, frequency dependence, genotype coding (additive, dominant, recessive), and an optional binary trait (liability threshold or Mendelian penetrance, with optional case-control ascertainment). It plots the simulated phenotypes, effects, noise and the variance explained across repeated simulations. Its model mirrors the command-line tool (`shiny/R/model.R`), and it exports the parameters as a config file for it.
 
 ![Phemulator parameter explorer](assets/phemulator.png?raw=true)
+
+(The screenshot predates the newer controls.)
 
 Workflow:
 
@@ -40,7 +42,7 @@ Workflow:
 2. Press **Download phemulator_config.json** (the page also shows the config and the matching command line).
 3. Run `phemulator --config phemulator_config.json --bgen_file_path <genotypes.bgen> --bed_regions_path <regions.bed> --my_chr <chr> --out results/`.
 
-The preview draws genotypes at one typical MAF per variant class; the command-line tool uses the real variants of your regions, so the exact numbers will differ. The random seed in the app only fixes the preview and is not exported.
+The preview draws genotypes at one typical MAF per variant class; the command-line tool uses the real variants of your regions, so the exact numbers will differ. The random seed in the app only fixes the preview and is not exported. The relatedness background, spike-in on a real phenotype and VCF input need the real cohort and are only in the command-line tool; the app can still export the number of null phenotypes and the causal-variant list.
 
 Run it with Docker (build locally; the `v1.0.0` image on Docker Hub predates this app):
 

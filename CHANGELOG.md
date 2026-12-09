@@ -13,6 +13,7 @@ Added
 - Binary traits: `--penetrance`/`--phenocopy` (Mendelian), `--n_cases`/`--n_controls` (ascertainment),
   realised penetrance and carrier odds ratio in the JSON for every binary trait.
 - `--rare_coding`, `--common_coding` (additive, dominant, recessive); `--alpha` (frequency-dependent effects).
+- The Shiny explorer mirrors mixed-sign effects, genotype coding, Mendelian penetrance, ascertainment, and exports `--n_null` and `--mask_causal`.
 - `--mask_causal`: write an exclude list of the causal variants.
 - VCF input; `phemulator index` builds a BGEN `.bgi` index (replaces `workflows/bgen_index.py`).
 - `schema_version` in the JSON (2).
