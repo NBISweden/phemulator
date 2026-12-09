@@ -1,0 +1,16 @@
+block	check	expected	observed	z	n
+mendelian	case rate, carriers	0.6	0.6005	0.5667	341343
+mendelian	case rate, non-carriers	0.05	0.05009	0.223	267657
+ascertainment	cases per phenotype (all equal)	300	300	0	200
+ascertainment	controls per phenotype (all equal)	600	600	0	200
+ascertainment	missing per phenotype	2145	2145	0	200
+coding additive	mean(g=1) - mean(g=0)	1	1	8.888e-06	200
+coding additive	mean(g=2) - mean(g=1)	1	1	1.116e-05	200
+coding dominant	mean(g=1) - mean(g=0)	1	1	8.888e-06	200
+coding dominant	mean(g=2) - mean(g=1)	0	1.116e-05	1.116e-05	200
+coding recessive	mean(g=1) - mean(g=0)	0	8.888e-06	8.888e-06	200
+coding recessive	mean(g=2) - mean(g=1)	1	1	1.116e-05	200
+classes	variants with the class label	800	800	0	800
+classes	variants inside the class MAF range	800	800	0	800
+classes	phenotypes with the requested number per class	200	200	0	200
+classes	phenotypes with distinct causal variants	200	200	0	200

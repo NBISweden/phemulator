@@ -13,6 +13,9 @@
 # * with prevalence: the top `prevalence` fraction of y become cases (liability threshold)
 # * Mendelian:   carriers of any causal allele are cases with probability `penetrance`, the others
 #                with probability `phenocopy` (no h2, no prevalence)
+# * classes:     any number of variant classes (name, number, MAF range, effect distribution, protective
+#                fraction, coding), one per line in the CLI's `--class` syntax, replace the rare/common
+#                pair; the typical MAF of a class is the middle of its MAF range
 # * ascertainment: for a binary trait keep n_cases cases and n_controls controls, the rest are NA
 #
 # The explorer draws *typical* genotypes (binomial, i.e. Hardy-Weinberg, at one MAF per class),
@@ -33,6 +36,9 @@ default_params <- function() {
     use_prevalence = FALSE, prevalence = 0.1,
     use_alpha = FALSE, alpha = -1,   # effect * (2p(1-p))^(alpha/2), as in the CLI
     use_penetrance = FALSE, penetrance = 0.8, phenocopy = 0.01,   # Mendelian binary trait
+    use_classes = FALSE, classes_text = paste(                       # replaces the rare/common pair
+      "name=rare,num=2,maf_max=0.05,eff_mean=2,eff_std_dev=0.3",
+      "name=common,num=1,maf_min=0.05,eff_mean=0.3,eff_std_dev=0.01", sep = "\n"),
     use_ascertainment = FALSE, n_cases = 500L, n_controls = 500L,
     n_null = 0L, mask_causal = FALSE,  # extra files written by the CLI (export only)
     num_sim = 30L,                   # replicate phenotypes
@@ -40,16 +46,72 @@ default_params <- function() {
   )
 }
 
+# Class definitions typed as one `--class` per line: name=lof,num=2,label=lof,maf_max=0.05,eff_mean=1.5
+parse_classes <- function(text) {
+  fields <- c("name", "num", "label", "maf_min", "maf_max", "eff_mean", "eff_std_dev",
+              "protective_fraction", "coding")
+  lines <- trimws(strsplit(text, "\n", fixed = TRUE)[[1]])
+  lines <- lines[nzchar(lines) & !startsWith(lines, "#")]
+  if (length(lines) == 0) stop("Define at least one class.")
+  out <- lapply(lines, function(line) {
+    kv <- strsplit(strsplit(line, ",", fixed = TRUE)[[1]], "=", fixed = TRUE)
+    if (any(lengths(kv) != 2)) stop("Class '", line, "': expected key=value pairs.")
+    cl <- setNames(lapply(kv, function(x) trimws(x[2])), sub("^eff_sd$", "eff_std_dev", trimws(sapply(kv, `[`, 1))))
+    bad <- setdiff(names(cl), fields)
+    if (length(bad)) stop("Class '", line, "': unknown field ", paste(bad, collapse = ", "), ".")
+    num <- function(k, d) if (is.null(cl[[k]])) d else suppressWarnings(as.numeric(cl[[k]]))
+    spec <- list(name = cl$name, num = num("num", 1), maf_min = num("maf_min", 0), maf_max = num("maf_max", 0.5),
+                 eff_mean = num("eff_mean", 1), eff_std_dev = num("eff_std_dev", 0.1),
+                 protective_fraction = num("protective_fraction", 0),
+                 coding = if (is.null(cl$coding)) "additive" else cl$coding, label = cl$label)
+    if (is.null(spec$name) || !nzchar(spec$name)) stop("Class '", line, "': name is required.")
+    nums <- unlist(spec[c("num", "maf_min", "maf_max", "eff_mean", "eff_std_dev", "protective_fraction")])
+    if (anyNA(nums)) stop("Class '", spec$name, "': numeric fields must be numbers.")
+    if (spec$num < 0 || spec$num != round(spec$num)) stop("Class '", spec$name, "': num must be a whole number >= 0.")
+    if (!(spec$maf_min >= 0 && spec$maf_min < spec$maf_max && spec$maf_max <= 0.5))
+      stop("Class '", spec$name, "': need 0 <= maf_min < maf_max <= 0.5.")
+    if (spec$protective_fraction < 0 || spec$protective_fraction > 1)
+      stop("Class '", spec$name, "': protective_fraction must be between 0 and 1.")
+    if (!spec$coding %in% c("additive", "dominant", "recessive"))
+      stop("Class '", spec$name, "': coding must be additive, dominant or recessive.")
+    spec
+  })
+  if (anyDuplicated(sapply(out, `[[`, "name"))) stop("Class names must be unique.")
+  if (sum(sapply(out, `[[`, "num")) < 1) stop("Choose at least one causal variant.")
+  out
+}
+
+# Per-variant class vectors: from the rare/common pair or from the custom classes.
+class_vectors <- function(p) {
+  if (isTRUE(p$use_classes)) {
+    cl <- parse_classes(p$classes_text)
+    rep_by <- function(f) unlist(lapply(cl, function(c) rep(f(c), c$num)))
+    return(list(type = rep_by(function(c) c$name), maf = rep_by(function(c) (c$maf_min + c$maf_max) / 2),
+                mean = rep_by(function(c) c$eff_mean), sd = rep_by(function(c) c$eff_std_dev),
+                frac = rep_by(function(c) c$protective_fraction), coding = rep_by(function(c) c$coding)))
+  }
+  type <- c(rep("rare", p$num_rare), rep("common", p$num_common))
+  is_rare <- type == "rare"
+  list(type = type, maf = ifelse(is_rare, p$maf_rare, p$maf_common),
+       mean = ifelse(is_rare, p$rare_eff_mean, p$common_eff_mean),
+       sd = ifelse(is_rare, p$rare_eff_std_dev, p$common_eff_std_dev),
+       frac = ifelse(is_rare, p$rare_protective_fraction, p$common_protective_fraction),
+       coding = ifelse(is_rare, p$rare_coding, p$common_coding))
+}
+
 # Problems that make the parameter set meaningless; character(0) when fine.
 check_params <- function(p) {
   problems <- character(0)
-  if (p$num_rare + p$num_common < 1) {
+  if (isTRUE(p$use_classes)) {
+    err <- tryCatch({ parse_classes(p$classes_text); character(0) }, error = function(e) conditionMessage(e))
+    problems <- c(problems, err)
+  } else if (p$num_rare + p$num_common < 1) {
     problems <- c(problems, "Choose at least one causal variant (rare or common).")
   }
-  if (p$maf_rare > p$threshold) {
+  if (!isTRUE(p$use_classes) && p$maf_rare > p$threshold) {
     problems <- c(problems, "Rare MAF must not exceed the MAF threshold.")
   }
-  if (p$maf_common <= p$threshold) {
+  if (!isTRUE(p$use_classes) && p$maf_common <= p$threshold) {
     problems <- c(problems, "Common MAF must be above the MAF threshold.")
   }
   if (isTRUE(p$use_penetrance) && (isTRUE(p$use_h2) || isTRUE(p$use_prevalence))) {
@@ -62,8 +124,8 @@ check_params <- function(p) {
 }
 
 # Genotypes as they enter the genetic value.
-code_genotypes <- function(G, type, p) {
-  coding <- ifelse(type == "rare", p$rare_coding, p$common_coding)
+code_genotypes <- function(G, type, p, coding = NULL) {
+  if (is.null(coding)) coding <- ifelse(type == "rare", p$rare_coding, p$common_coding)
   for (j in seq_len(ncol(G))) {
     if (coding[j] == "dominant") G[, j] <- as.numeric(G[, j] > 0)
     if (coding[j] == "recessive") G[, j] <- as.numeric(G[, j] == 2)
@@ -73,18 +135,15 @@ code_genotypes <- function(G, type, p) {
 
 # One simulated cohort. Returns genotypes, effects, noise, phenotype and the liability.
 simulate_once <- function(p) {
-  m <- p$num_rare + p$num_common
-  type <- c(rep("rare", p$num_rare), rep("common", p$num_common))
-  maf <- ifelse(type == "rare", p$maf_rare, p$maf_common)
+  cv <- class_vectors(p)
+  type <- cv$type; maf <- cv$maf; m <- length(type)
 
   G <- matrix(rbinom(p$N * m, size = 2, prob = rep(maf, each = p$N)), nrow = p$N)
-  beta <- rnorm(m,
-                mean = ifelse(type == "rare", p$rare_eff_mean, p$common_eff_mean),
-                sd = ifelse(type == "rare", p$rare_eff_std_dev, p$common_eff_std_dev))
-  frac <- ifelse(type == "rare", p$rare_protective_fraction, p$common_protective_fraction)
+  beta <- rnorm(m, mean = cv$mean, sd = cv$sd)
+  frac <- cv$frac
   if (any(frac > 0)) beta <- ifelse(runif(m) < frac, -beta, beta)  # no draw when off, as in the CLI
   if (isTRUE(p$use_alpha)) beta <- beta * (2 * maf * (1 - maf))^(p$alpha / 2)
-  g <- as.numeric(code_genotypes(G, type, p) %*% beta)
+  g <- as.numeric(code_genotypes(G, type, p, cv$coding) %*% beta)
 
   beta_scaled <- NULL
   if (isTRUE(p$use_penetrance)) {
@@ -162,6 +221,16 @@ make_config <- function(p) {
     err_sd = p$err_sd,
     num_sim = as.integer(p$num_sim)
   )
+  if (isTRUE(p$use_classes)) {
+    cfg$classes <- lapply(parse_classes(p$classes_text), function(c) {
+      out <- c[c("name", "num", "maf_min", "maf_max", "eff_mean", "eff_std_dev")]
+      out$num <- as.integer(out$num)
+      if (c$protective_fraction > 0) out$protective_fraction <- c$protective_fraction
+      if (c$coding != "additive") out$coding <- c$coding
+      if (!is.null(c$label)) out$label <- c$label
+      out
+    })
+  }
   if (p$rare_protective_fraction > 0) cfg$rare_protective_fraction <- p$rare_protective_fraction
   if (p$common_protective_fraction > 0) cfg$common_protective_fraction <- p$common_protective_fraction
   if (isTRUE(p$use_h2)) cfg$h2 <- p$h2
@@ -186,8 +255,10 @@ config_json <- function(p) {
   as.character(jsonlite::toJSON(make_config(p), auto_unbox = TRUE, pretty = TRUE, digits = NA))
 }
 
-cli_command <- function(config_file = "phemulator_config.json") {
+# Class labels need an annotation table that only the real cohort has; `annotation` adds the option.
+cli_command <- function(config_file = "phemulator_config.json", annotation = FALSE) {
   paste0("phemulator --config ", config_file, " \\\n",
+         if (annotation) "           --annotation_file <annotation.tsv> \\\n" else "",
          "           --bgen_file_path <genotypes.bgen> --bed_regions_path <regions.bed> \\\n",
          "           --my_chr <chromosome|all> --out results/")
 }

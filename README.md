@@ -263,5 +263,7 @@ phemulator --bgen_file_path cohort.bgen --bed_regions_path genes.bed --h2 0.05 -
 A variant joins a class when its annotation label is one of the class labels (if the class has any) and
 its MAF lies in `(maf_min, maf_max]`. Each class draws `num` distinct variants from its eligible ones in
 the region, a region is only used when every class can be filled, and the JSON records each variant's
-class (`type`) and label (`annotation`). Tools such as VEP or SnpEff can produce the table with a
+class (`type`) and label (`annotation`). The Shiny explorer has a *Custom variant classes* panel with the same `--class` syntax (MAF-defined
+classes are previewed at the middle of their MAF range; labels need the real annotation, so they are only
+exported). Tools such as VEP or SnpEff can produce the table with a
 one-line script (variant id, consequence mapped to a label).

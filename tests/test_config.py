@@ -102,3 +102,19 @@ def test_explorer_config_with_the_newer_options_runs(toy, tmp_path):
     main(["--config", str(path), "--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"],
           "--my_chr", "all", "--seed", "1", "--out", str(out)])
     assert list(out.glob("*.causal_variants.txt")) and list(out.glob("*.null.pheno"))
+
+
+def test_explorer_config_with_custom_classes_runs(toy, tmp_path):
+    """The `classes` block the explorer exports (MAF-defined, no labels) is accepted by --config."""
+    cfg = {"num_sim": 3, "h2": 0.1,
+           "classes": [{"name": "rare", "num": 2, "maf_min": 0, "maf_max": 0.05, "eff_mean": 2,
+                        "eff_std_dev": 0.3},
+                       {"name": "common", "num": 1, "maf_min": 0.05, "maf_max": 0.5, "eff_mean": 0.3,
+                        "eff_std_dev": 0.01, "protective_fraction": 0.5, "coding": "dominant"}]}
+    path = tmp_path / "c.json"
+    path.write_text(json.dumps(cfg))
+    out = tmp_path / "o"
+    main(["--config", str(path), "--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"],
+          "--my_chr", "all", "--seed", "1", "--out", str(out)])
+    truth = json.load(open(next(out.glob("*.json"))))
+    assert {v["type"] for s in truth["simulations"] for v in s["variants"]} == {"rare", "common"}

@@ -46,6 +46,15 @@ slider <- function(id, label, min, max, step, value) {
   sliderInput(id, label, min = min, max = max, step = step, value = value, ticks = FALSE)
 }
 
+# Colours of the variant classes: rare and common keep theirs, custom classes take the rest in order.
+class_colours <- function(types) {
+  types <- unique(as.character(types))
+  extra <- c("#CC79A7", "#E69F00", "#56B4E9", "#D55E00", "#0072B2", "#999933", "#882255", "#44AA99")
+  custom <- setdiff(types, c("rare", "common"))
+  cols <- c(pal[c("rare", "common")], setNames(extra[(seq_along(custom) - 1) %% length(extra) + 1], custom))
+  cols[types]
+}
+
 plot_card <- function(title, output_id) {
   card(full_screen = TRUE, card_header(title), plotOutput(output_id, height = "360px"))
 }
@@ -99,6 +108,17 @@ ui <- page_sidebar(
         ),
         slider("common_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$common_protective_fraction),
         selectInput("common_coding", "Genotype coding:", c("additive", "dominant", "recessive"), d$common_coding)
+      ),
+
+      accordion_panel(
+        "Custom variant classes",
+        checkboxInput("use_classes", "Define classes (replaces the rare/common pair above)", d$use_classes),
+        conditionalPanel("input.use_classes",
+          textAreaInput("classes_text", "One class per line:", d$classes_text, rows = 5, width = "100%"),
+          p("Same syntax as the tool's ", code("--class"), ": name, num, maf_min, maf_max, eff_mean, ",
+            "eff_std_dev, protective_fraction, coding and label. Labels need an annotation table ",
+            "(", code("--annotation_file"), ") and are not used in this preview, where the typical MAF ",
+            "of a class is the middle of its MAF range.", class = "text-muted small"))
       ),
 
       accordion_panel(
@@ -233,8 +253,16 @@ server <- function(input, output, session) {
     range <- if (length(v) > 1) sprintf(", range %.0f to %.0f%%", 100 * min(v), 100 * max(v)) else ""
     sprintf("%s; mean of %d simulation(s)%s", scale, length(v), range)
   })
-  output$variants_value <- renderText(sprintf("%d rare + %d common", params()$num_rare, params()$num_common))
-  output$variants_detail <- renderText(sprintf("rare variants: MAF up to %.2f", params()$threshold))
+  output$variants_value <- renderText({
+    p <- params()
+    if (isTRUE(p$use_classes)) {
+      t <- table(factor(sim()$first$type, levels = unique(sim()$first$type)))
+      paste(sprintf("%d %s", t, names(t)), collapse = " + ")
+    } else sprintf("%d rare + %d common", p$num_rare, p$num_common)
+  })
+  output$variants_detail <- renderText({
+    if (isTRUE(params()$use_classes)) "custom classes" else sprintf("rare variants: MAF up to %.2f", params()$threshold)
+  })
   output$trait_value <- renderText({
     y <- sim()$first$y
     if (binary()) sprintf("%.0f%% cases", 100 * mean(y, na.rm = TRUE)) else sprintf("SD %.2f", sd(y))
@@ -272,11 +300,11 @@ server <- function(input, output, session) {
 
   output$effects <- renderPlot({
     eff <- sim()$effects
-    eff$type <- factor(eff$type, levels = c("rare", "common"))
+    eff$type <- factor(eff$type, levels = unique(sim()$first$type))
     ggplot(eff, aes(x = beta, fill = type)) +
       geom_histogram(colour = "white", bins = 30) +
       facet_wrap(~type, nrow = 1, scales = "free") +   # free scales: the two classes differ in spread
-      scale_fill_manual(values = pal[c("rare", "common")], guide = "none") +
+      scale_fill_manual(values = class_colours(levels(eff$type)), guide = "none") +
       labs(x = "effect size", y = "count")
   })
 
@@ -300,7 +328,7 @@ server <- function(input, output, session) {
     shown <- apply(s$G[c(1:5, N), , drop = FALSE], c(1, 2), as.character)
     shown <- rbind(shown[1:5, , drop = FALSE], rep("...", ncol(s$G)), shown[6, , drop = FALSE])
     type_cells <- cell_spec(s$type, "html", color = "white", bold = TRUE,
-                            background = unname(pal[s$type]),
+                            background = unname(class_colours(s$type)[s$type]),
                             extra_css = "padding: 2px 8px; border-radius: 4px;")
     x <- rbind(type_cells, round(s$beta, 2), round(colMeans(s$G) / 2, 3), shown)
     colnames(x) <- paste0("SNP", seq_len(ncol(x)))
@@ -313,7 +341,11 @@ server <- function(input, output, session) {
   })
 
   # --- export ----------------------------------------------------------------------------------
-  output$cli <- renderText(cli_command())
+  output$cli <- renderText({
+    p <- params()
+    labelled <- isTRUE(p$use_classes) && grepl("label=", p$classes_text, fixed = TRUE)
+    cli_command(annotation = labelled)
+  })
   output$config <- renderText(config_json(params()))
   output$download_config <- downloadHandler(
     filename = function() "phemulator_config.json",

@@ -166,4 +166,34 @@ expect(cfg2$common_coding == "recessive" && is.null(cfg2$rare_coding) && cfg2$pe
 expect(!any(c("rare_coding", "penetrance", "n_cases", "n_null", "mask_causal") %in% names(cfg0)),
        "new options are omitted from the default config (golden config unchanged)")
 
+# --- custom variant classes ---------------------------------------------------------------------
+txt <- paste("name=lof,num=2,label=lof,maf_max=0.01,eff_mean=3,eff_std_dev=0.01",
+             "# a comment line",
+             "name=mis,num=3,maf_min=0.01,maf_max=0.1,eff_mean=0.5,eff_std_dev=0.01,coding=dominant,protective_fraction=1",
+             sep = "\n")
+pk <- modifyList(p, list(use_classes = TRUE, classes_text = txt, N = 400L))
+cl <- parse_classes(txt)
+expect(length(cl) == 2 && cl[[1]]$num == 2 && cl[[2]]$coding == "dominant" && cl[[1]]$label == "lof",
+       "classes are parsed from the --class syntax")
+set.seed(4); sk <- simulate_once(pk)
+expect(identical(sk$type, c("lof", "lof", "mis", "mis", "mis")), "variants are laid out class by class")
+expect(all(abs(sk$beta[1:2] - 3) < 0.1) && all(abs(sk$beta[3:5] + 0.5) < 0.1),
+       "per-class effects and protective fraction are applied")
+expect(all(abs(sk$maf - c(0.005, 0.005, 0.055, 0.055, 0.055)) < 1e-12), "typical MAF is the middle of the range")
+expect(length(check_params(pk)) == 0, "valid classes pass the checks")
+for (bad in c("name=a,num=1,maf_min=0.3,maf_max=0.2", "name=a,num=1,coding=x", "num=1", "name=a,foo=1",
+              "name=a,num=0", "name=a\nname=a"))
+  expect(length(check_params(modifyList(pk, list(classes_text = bad)))) == 1, paste("flagged:", bad))
+cfgk <- jsonlite::fromJSON(config_json(pk), simplifyVector = FALSE)
+expect(length(cfgk$classes) == 2 && cfgk$classes[[1]]$label == "lof" && cfgk$classes[[2]]$coding == "dominant" &&
+       is.null(cfgk$classes[[1]]$coding) && cfgk$classes[[2]]$protective_fraction == 1,
+       "classes are exported, defaults omitted")
+expect(!"classes" %in% names(cfg0), "no classes in the default config (golden config unchanged)")
+expect(grepl("annotation_file", cli_command(annotation = TRUE)) && !grepl("annotation_file", cli_command()),
+       "the command mentions the annotation table when labels are used")
+set.seed(2); a <- simulate_once(modifyList(p, list(num_rare = 2L, num_common = 2L)))
+set.seed(2); b <- simulate_once(modifyList(p, list(num_rare = 2L, num_common = 2L, use_classes = FALSE,
+                                                    classes_text = "name=x,num=1")))
+expect(identical(a$y, b$y), "default mode is unchanged by the classes code")
+
 cat(sprintf("All %d R checks passed.\n", n_ok))
