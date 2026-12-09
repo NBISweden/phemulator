@@ -115,6 +115,73 @@ gap is real but about half the size the Bonferroni columns suggest. At h2 >= 0.0
 indistinguishable under calibration. Association with non-causal windows (`assoc_noncausal_*` in the
 tsv, 9-15%) reflects long-range LD in this wild population, not miscalibration.
 
+## Effects of mixed sign (`--rare_protective_fraction`)
+
+Red deer chromosome 1, 300 phenotypes, three rare causal variants per window, h2 = 0.02, each effect
+protective with probability 0.5 (`compare_tools.py --scenarios rare_only_signs_h2_0.02`, results in
+`results/signs_deer/`). Calibrated window-level power (same unit, same family-wise error rate):
+single-variant PLINK 2 **0.99**, rvtests SKAT **1.00**, rvtests burden **0.58**. Burden tests lose
+power through cancellation when effects have both signs, and SKAT does not, which the all-positive
+default effects cannot show.
+
+## Relatedness (`--kinship_file`, `--h2_background`)
+
+`validate_kinship.py` uses the red deer cohort (3,045 individuals, 35,204 autosomal variants) and a
+genomic relationship matrix computed from its genotypes. It simulates phenotypes with causal variants
+(h2 = 0.02) and a kinship-correlated polygenic background, plus null phenotypes drawn from background
+and noise only (`--n_null`), and analyses every phenotype on all variants with (a) marginal linear
+regression, which is what PLINK 2 `--glm` without covariates does, and (b) a mixed model with the same
+matrix (REML variance ratio, then generalised least squares per variant). 100 phenotypes per setting.
+
+```bash
+python workflows/validate_kinship.py --bgen data/Rum_recoded_repos.bgen \
+    --bed workflows/results/tool_comparison/windows.bed --outdir workflows/results/kinship_deer
+```
+
+| background (source, h2) | analysis | lambda_GC | FWER (Bonferroni, null) | power | FDP |
+|---|---|---|---|---|---|
+| none | marginal | 1.01 | 0.05 | 0.71 | 0.18 |
+| none | mixed, all chromosomes | 0.99 | 0.03 | 0.67 | 0.10 |
+| matrix, 0.2 | marginal | 2.04 | 1.00 | 0.70 | 0.93 |
+| matrix, 0.2 | mixed, all chromosomes | 1.00 | 0.02 | 0.59 | 0.12 |
+| matrix, 0.2 | mixed, leave-one-chromosome-out | 1.19 | 0.28 | 0.61 | 0.24 |
+| matrix, 0.5 | marginal | 3.59 | 1.00 | 0.70 | 0.995 |
+| matrix, 0.5 | mixed, all chromosomes | 1.00 | 0.04 | 0.59 | 0.10 |
+| matrix, 0.5 | mixed, leave-one-chromosome-out | 1.48 | 0.94 | 0.69 | 0.70 |
+| variants, 0.2 | marginal | 2.06 | 1.00 | 0.73 | |
+| variants, 0.2 | mixed, all chromosomes | 1.00 | 0.04 | 0.54 | |
+| variants, 0.2 | mixed, leave-one-chromosome-out | 1.18 | 0.32 | 0.58 | |
+| variants, 0.5 | marginal | 3.52 | 1.00 | 0.71 | |
+| variants, 0.5 | mixed, all chromosomes | 1.00 | 0.05 | 0.52 | |
+| variants, 0.5 | mixed, leave-one-chromosome-out | 1.46 | 0.96 | 0.62 | |
+
+(Full table with FDP and variance-ratio estimates: `results/kinship_deer/kinship_validation.tsv`.)
+"matrix" is `--kinship_file` (background drawn from N(0, K)); "variants" is `--background_variants 20000`
+(sum of random variant effects on the real genotypes, no matrix).
+
+- Without relatedness every analysis is calibrated.
+- With a background shared among relatives the marginal analysis is badly inflated (lambda_GC 2.0-3.6,
+  every null phenotype has a false genome-wide hit). A mixed model with the relationship matrix is
+  calibrated (lambda_GC 1.00) for both ways of generating the background, and its estimated variance
+  ratio recovers the simulated one. Calibration costs power (0.52-0.59 against 0.70-0.73 for the
+  marginal analysis, which is bought with false positives).
+- The matrix does not need to be the generating one in the second source: the background there comes
+  from variants, and the matrix is estimated from the genotypes.
+- **Leave-one-chromosome-out (LOCO) is inflated here** (lambda_GC 1.2-1.5), for both sources. This is not an
+  implementation error: the background effects also sit on the tested chromosome, and in this cohort
+  (3,045 individuals, long LD) variants are in LD with many of them, so they carry genuine polygenic
+  signal that a matrix without their chromosome does not model. The expected mean chi-square,
+  1 + N h2 l / M (N individuals, l the LD score within the chromosome, M variants), is 1.6-1.9 for
+  chromosomes 1, 5, 9, 20 and 30 against 1.45-1.6 observed; the prediction uses sample LD scores, which
+  are biased upwards, so the agreement is approximate. Using all chromosomes absorbs the signal but
+  costs power for real effects on the same chromosome (proximal contamination). Which choice is right
+  depends on what counts as a discovery, and phemulator's truth file lets the user score either.
+- The mixed model is my own implementation (REML variance ratio, then generalised least squares). An
+  independent check with rvtests, which estimates its own kinship matrix, is in
+  `check_kinship_rvtests.py` (`results/kinship_deer/kinship_rvtests_check.tsv`).
+- Permuted null phenotypes would not have shown any of this, which is why `--n_null` draws null
+  phenotypes from the background model when a background is given.
+
 ## Binary traits: penetrance
 
 `validate_penetrance.py` checks the liability-threshold mode (`--h2` with `--prevalence`). With one

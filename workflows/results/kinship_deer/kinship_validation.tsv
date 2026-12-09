@@ -1,0 +1,16 @@
+background_source	h2_background	analysis	n_sim	n_variants	lambda_gc	type_I_p005	fwer_bonferroni	power_variant	false_discovery_proportion	mean_h2_estimate_null
+none	0	marginal	100	35204	1.006	0.05006	0.05	0.705	0.1754	
+none	0	mixed, matrix from all chromosomes	100	35204	0.9918	0.0475	0.03	0.665	0.1029	0.004237
+none	0	mixed, leave-one-chromosome-out	100	35204	0.9989	0.04807	0.03	0.675	0.1207	0.004223
+matrix	0.2	marginal	100	35204	2.035	0.1703	1	0.7	0.9254	
+matrix	0.2	mixed, matrix from all chromosomes	100	35204	1.001	0.05012	0.02	0.585	0.1174	0.2032
+matrix	0.2	mixed, leave-one-chromosome-out	100	35204	1.185	0.07224	0.28	0.61	0.2404	0.201
+matrix	0.5	marginal	100	35204	3.589	0.3018	1	0.7	0.9951	
+matrix	0.5	mixed, matrix from all chromosomes	100	35204	1.002	0.05001	0.04	0.59	0.09959	0.5041
+matrix	0.5	mixed, leave-one-chromosome-out	100	35204	1.481	0.1088	0.94	0.685	0.6952	0.4986
+variants	0.2	marginal	100	35204	2.062	0.1759	1	0.73	0.9322	
+variants	0.2	mixed, matrix from all chromosomes	100	35204	1	0.04987	0.04	0.54	0.09325	0.2024
+variants	0.2	mixed, leave-one-chromosome-out	100	35204	1.184	0.07182	0.32	0.58	0.3014	0.2003
+variants	0.5	marginal	100	35204	3.516	0.2975	1	0.71	0.9947	
+variants	0.5	mixed, matrix from all chromosomes	100	35204	0.9982	0.04997	0.05	0.52	0.1157	0.4973
+variants	0.5	mixed, leave-one-chromosome-out	100	35204	1.464	0.1076	0.96	0.62	0.724	0.4918

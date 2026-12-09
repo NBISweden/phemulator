@@ -31,6 +31,18 @@ class Settings:
             the planted part explains ``h2`` of the variance; without ``h2`` the raw effects are
             added to the real phenotype in its own units. Individuals without a real phenotype get
             NA. Not combined with ``prevalence``.
+        kinship_file / h2_background: Relatedness. ``kinship_file`` is a kinship or genomic
+            relationship matrix (PLINK 2 ``--make-rel`` output, or a square CSV/TSV with ids as header
+            and first column); ``h2_background`` is the share of the variance explained by a polygenic
+            background ``u ~ N(0, K)`` shared among relatives. Needs ``h2``; the variance splits into
+            ``h2`` (causal variants), ``h2_background`` and ``1 - h2 - h2_background`` (noise). With
+            ``n_null`` the null phenotypes are then drawn from the background and noise only
+            (permuting would destroy the relatedness). Not combined with ``phenotype_file``.
+        background_variants / background_chr: Alternative to ``kinship_file``: build the background
+            from this many random variants (MAF >= 0.01) of the chromosomes in ``background_chr``
+            (comma-separated, default ``all`` = every chromosome that can be read as diploid), with
+            normal effects on the standardised genotypes. Relatives share it through their genotypes;
+            no matrix is needed. Also needs ``h2_background``.
         out: Output directory.
         seed: Random seed (None = nondeterministic).
         h2: Target variance explained by the causal variants (0 < h2 < 1). If set, the
@@ -68,6 +80,10 @@ class Settings:
     h2: Optional[float] = None
     prevalence: Optional[float] = None
     alpha: Optional[float] = None
+    kinship_file: str = ""
+    h2_background: float = 0.0
+    background_variants: int = 0
+    background_chr: str = "all"
 
     def to_dict(self):
         return asdict(self)

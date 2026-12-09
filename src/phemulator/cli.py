@@ -12,6 +12,7 @@ import pandas as pd
 
 from . import __version__
 from .bed import read_bed_file
+from .kinship import KinshipSampler, VariantBackground, read_background_variants, read_kinship
 from .settings import Settings
 from .simulate import load_base_phenotype, select_variants, simulate_phenotype, validate_regions
 
@@ -53,6 +54,19 @@ def build_parser():
     p.add_argument("--pheno_column", default=d.pheno_column, help="Column of the real phenotype.")
     p.add_argument("--pheno_iid_column", default=d.pheno_iid_column,
                    help="Column with individual ids matching the BGEN samples (default IID).")
+    p.add_argument("--kinship_file", default=d.kinship_file,
+                   help="Kinship/relationship matrix (PLINK 2 --make-rel output, or square CSV/TSV with "
+                        "ids as header and first column). With --h2_background adds a polygenic "
+                        "background shared among relatives.")
+    p.add_argument("--background_variants", type=int, default=d.background_variants,
+                   help="Alternative to --kinship_file: build the background from this many random "
+                        "variants (normal effects on standardised genotypes).")
+    p.add_argument("--background_chr", default=d.background_chr,
+                   help="Chromosomes the background variants are drawn from (comma-separated, "
+                        "default all).")
+    p.add_argument("--h2_background", type=float, default=d.h2_background,
+                   help="Share of the variance explained by the kinship background (needs --h2 and "
+                        "--kinship_file; h2 + h2_background < 1).")
     p.add_argument("--out", default=d.out, help="Output directory (created if missing).")
     p.add_argument("--seed", type=int, default=d.seed, help="Random seed for reproducibility.")
     p.add_argument("--h2", type=float, default=d.h2,
@@ -129,13 +143,38 @@ def run(S):
                 base = load_base_phenotype(S.phenotype_file, S.pheno_column, samples, S.pheno_iid_column)
             except (OSError, ValueError) as exc:
                 sys.exit(f"--phenotype_file: {exc}")
+        background = None
+        if S.h2_background > 0 or S.kinship_file or S.background_variants:
+            if S.kinship_file and S.background_variants:
+                sys.exit("give either --kinship_file or --background_variants, not both")
+            if not (S.h2_background > 0 and (S.kinship_file or S.background_variants > 0)):
+                sys.exit("--h2_background (> 0) must be given together with --kinship_file or "
+                         "--background_variants")
+            if S.h2 is None or S.h2 + S.h2_background >= 1:
+                sys.exit("--h2_background needs --h2, with h2 + h2_background < 1")
+            if S.phenotype_file:
+                sys.exit("a background cannot be combined with --phenotype_file")
+            try:
+                if S.kinship_file:
+                    background = KinshipSampler(read_kinship(S.kinship_file, samples))
+                    print(f"Kinship background: {background.n} individuals, h2_background = "
+                          f"{S.h2_background} ({100 * background.clipped_fraction:.2f}% negative "
+                          "eigenvalue mass set to 0).")
+                else:
+                    background = VariantBackground(read_background_variants(
+                        S.bgen_file_path, S.background_variants, S.background_chr, rng))
+                    print(f"Background from {background.n_variants} random variants, "
+                          f"h2_background = {S.h2_background}.")
+            except (OSError, ValueError) as exc:
+                sys.exit(f"background: {exc}")
         picks = rng.integers(len(valid), size=S.num_sim)
         ycols = {}
         sims = []
         for i, idx in enumerate(picks, start=1):
             region = valid[idx]
             print(f"Simulation {i} of {S.num_sim}: region {region['region_name']}")
-            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng, base=base)
+            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng,
+                                     base=base, background=background)
             ycols[f"y_{i}"] = res["y"]
             sim = {"phenotype": f"y_{i}", "region": region,
                    "variants": res["variants_data"].to_dict(orient="records"),
@@ -155,8 +194,16 @@ def run(S):
     write_pheno(pheno_path, phenos, binary=S.prevalence is not None)
     print(f"Wrote {json_path}, {csv_path} and {pheno_path}")
     if S.n_null > 0:
-        nulls = {f"n_{i}": rng.permutation(ycols[f"y_{(i - 1) % S.num_sim + 1}"])
-                 for i in range(1, S.n_null + 1)}
+        if background is not None:     # same relatedness, no causal variants (permuting would destroy it)
+            nulls = {}
+            for i in range(1, S.n_null + 1):
+                liab = (np.sqrt(S.h2_background) * background.draw(rng)
+                        + rng.normal(0.0, np.sqrt(1.0 - S.h2_background), size=background.n))
+                nulls[f"n_{i}"] = ((liab > np.quantile(liab, 1.0 - S.prevalence)).astype(int)
+                                   if S.prevalence is not None else liab)
+        else:
+            nulls = {f"n_{i}": rng.permutation(ycols[f"y_{(i - 1) % S.num_sim + 1}"])
+                     for i in range(1, S.n_null + 1)}
         null_df = pd.DataFrame({"IID": samples, **nulls})
         null_df.to_csv(os.path.join(S.out, "phenotypes_" + S.name + ".null.csv"), index=False)
         write_pheno(os.path.join(S.out, S.name + ".null.pheno"), null_df, binary=S.prevalence is not None)

@@ -63,3 +63,27 @@ def test_calibrated_power_has_the_right_size_and_detects_signal():
     for k, w in enumerate(causal):
         real1.at[w, k] = 1e-12
     assert mod.calibrated_power(real1, null, causal)[0] == 1.0
+
+
+def test_mixed_model_is_calibrated_under_a_kinship_background():
+    import sys
+
+    import numpy as np
+    sys.path.insert(0, os.path.join(HERE, "..", "workflows"))
+    import validate_kinship as mod
+    rng = np.random.default_rng(3)
+    n, m = 300, 200
+    K = np.eye(n)
+    for s in range(0, n, 6):
+        K[s:s + 6, s:s + 6] = 0.7
+        K[np.arange(s, s + 6), np.arange(s, s + 6)] = 1.0
+    G = rng.binomial(2, 0.3, size=(m, n)).astype(float)
+    fam = np.repeat(rng.binomial(2, 0.3, size=(m, n // 6)), 6, axis=1)      # genotypes follow families
+    G = np.where(rng.random((m, n)) < 0.7, fam, G)
+    from phemulator.kinship import KinshipSampler
+    smp = KinshipSampler(K)
+    Y = np.array([np.sqrt(0.5) * smp.draw(rng) + np.sqrt(0.5) * rng.normal(size=n) for _ in range(60)]).T
+    p_lmm, h = mod.MixedModel(K, G).scan(Y)
+    p_naive = mod.marginal_scan(G, Y)[1]
+    assert abs(np.mean(p_lmm < 0.05) - 0.05) < 0.02 and abs(h.mean() - 0.5) < 0.1
+    assert np.mean(p_naive < 0.05) > 0.10
