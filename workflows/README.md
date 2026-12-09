@@ -80,40 +80,40 @@ Rosetta on Apple silicon):
 conda create -p workflows/.env/plink2   -c bioconda -c conda-forge --override-channels plink2
 CONDA_SUBDIR=osx-64 conda create -p workflows/.env/rvtests -c bioconda -c conda-forge --override-channels rvtests
 conda create -p workflows/.env/htslib   -c bioconda -c conda-forge --override-channels htslib   # bgzip, tabix
-python workflows/compare_tools.py --bgen data/Rum_recoded_repos.bgen --chr 1
+python workflows/compare_tools.py --bgen data/Rum_recoded_repos.bgen --chr 1 --n-sim 300
 ```
 
 Both tools read a VCF written from the genotypes exactly as phemulator sees them (true
 positions; some deer variants have position 0 in the BGEN, which rvtests cannot use).
 
 
-### Results (red deer chromosome 1, 100 phenotypes per scenario, 77 windows of 1 Mb)
+### Results (red deer chromosome 1, 300 phenotypes per scenario, 77 windows of 1 Mb)
 
-Power, Bonferroni-corrected (0.05 / 1127 variants for the PLINK 2 columns, 0.05 / 77 windows for the
-rvtests columns). "Variant" is the causal variant's own p-value, "locus" the smallest p-value in the
-causal window:
+Two ways of scoring power are reported. **Bonferroni** columns: PLINK 2 "variant" is the causal
+variant's own p-value against 0.05 / number of variants; "locus" is the smallest p-value in the causal
+window against the same threshold; rvtests tests one statistic per window against 0.05 / number of
+windows. These correct over different numbers of tests (variants vs windows) and are therefore not
+directly comparable. **Calibrated** columns compare the methods at the same unit (the window) and
+the same family-wise error rate: the statistic is -log10 p of the window (PLINK 2: smallest p among
+the variants of the window), the threshold is the 95th percentile over permuted phenotypes of the
+largest statistic across all windows, and a replicate is a hit when the causal window exceeds it.
+The window-by-phenotype p-values are saved (`window_pvalues_*.tsv.gz`). The threshold is estimated
+from as many permuted phenotypes as real ones, so it is coarse at 100.
 
-| scenario | phenotypes | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT |
-|---|---|---|---|---|---|
-| rare_only_h2_0.01 | 100 | 0.54 | 0.83 | 0.95 | 0.94 |
-| rare_only_h2_0.02 | 100 | 0.83 | 1.0 | 1.0 | 1.0 |
-| mixed_h2_0.05 | 100 | 0.727 | 1.0 | 1.0 | 1.0 |
+| scenario | phenotypes | windows | Bonferroni: PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT | calibrated: PLINK 2 (min P in window) | burden | SKAT | type I PLINK 2 / burden / SKAT |
+|---|---|---|---|---|---|---|---|---|---|---|
+| rare_only_h2_0.01 | 300 | 77 | 0.49 | 0.76 | 0.94 | 0.95 | 0.76 | 0.96 | 0.97 | 0.050 / 0.051 / 0.049 |
+| rare_only_h2_0.02 | 300 | 77 | 0.85 | 1.00 | 0.99 | 1.00 | 1.00 | 0.99 | 1.00 | 0.049 / 0.053 / 0.053 |
+| mixed_h2_0.05 | 300 | 77 | 0.71 | 1.00 | 0.99 | 1.00 | 1.00 | 0.99 | 1.00 | 0.049 / 0.050 / 0.049 |
 
-Calibration: rejection rate at p < 0.05 on phenotypes permuted within replicate (nominal 0.05), and agreement of
-PLINK 2 with the built-in scan for p > 1e-8:
-
-| scenario | max |d(-log10 p)| vs built-in scan | type I PLINK 2 | type I burden | type I SKAT |
-|---|---|---|---|---|
-| rare_only_h2_0.01 | 0.0408 | 0.0514 | 0.0493 | 0.0481 |
-| rare_only_h2_0.02 | 0.0368 | 0.0468 | 0.05 | 0.0512 |
-| mixed_h2_0.05 | 0.0408 | 0.0479 | 0.053 | 0.0498 |
-
-Reading: PLINK 2 and the built-in scan give the same p-values, so the planted signal does not depend
-on the tool; all three methods are calibrated under the permutation null; and at low h2 the region
-tests find rare-variant signals that single-variant tests miss, as expected for a simulator meant to
-benchmark rare-variant methods. The locus column and the region tests use different multiplicity
-corrections, so compare them as indicative only. Association with non-causal windows
-(`assoc_noncausal_*` in the tsv, 8-15%) reflects long-range LD in this wild population, not miscalibration.
+PLINK 2 and the built-in scan give the same p-values (max difference in -log10 p below 0.05 for
+p > 1e-8), so the planted signal does not depend on the tool, and all three methods are calibrated
+on permuted phenotypes (type I 4.8-5.3%). At h2 = 0.01 the region tests detect the planted
+rare-variant signals more often than the single-variant test: 0.94-0.95 against 0.49 (variant) or
+0.76 (locus) with Bonferroni, and 0.96-0.97 against 0.76 at equal window-level calibration, so the
+gap is real but about half the size the Bonferroni columns suggest. At h2 >= 0.02 the methods are
+indistinguishable under calibration. Association with non-causal windows (`assoc_noncausal_*` in the
+tsv, 9-15%) reflects long-range LD in this wild population, not miscalibration.
 
 ## Binary traits: penetrance
 
@@ -178,38 +178,39 @@ because the Bonferroni threshold covers 41,886 variants instead of 1,127.
 
 ### Comparison with PLINK 2 and rvtests (1000 Genomes chr 22, 100 phenotypes, 40 windows of 100 kb)
 
-| scenario | phenotypes | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT | type I PLINK 2 / burden / SKAT |
-|---|---|---|---|---|---|---|
-| rare_only_h2_0.01 | 100 | 0.17 | 0.36 | 0.02 | 0.11 | 0.050 / 0.039 / 0.047 |
-| rare_only_h2_0.02 | 100 | 0.54 | 0.94 | 0.09 | 0.34 | 0.051 / 0.070 / 0.056 |
-| mixed_h2_0.05 | 100 | 0.69 | 1.00 | 0.24 | 0.66 | 0.050 / 0.054 / 0.051 |
+| scenario | phenotypes | windows | Bonferroni: PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT | calibrated: PLINK 2 (min P in window) | burden | SKAT | type I PLINK 2 / burden / SKAT |
+|---|---|---|---|---|---|---|---|---|---|---|
+| rare_only_h2_0.01 | 100 | 40 | 0.17 | 0.36 | 0.02 | 0.11 | 0.36 | 0.02 | 0.11 | 0.050 / 0.039 / 0.047 |
+| rare_only_h2_0.02 | 100 | 40 | 0.54 | 0.94 | 0.09 | 0.34 | 0.96 | 0.07 | 0.39 | 0.051 / 0.070 / 0.056 |
+| mixed_h2_0.05 | 100 | 40 | 0.69 | 1.00 | 0.24 | 0.66 | 1.00 | 0.24 | 0.63 | 0.050 / 0.054 / 0.051 |
 
-PLINK 2 agrees with the built-in scan (max difference in -log10 p below 0.05 for p > 1e-8) and all
-methods are calibrated on permuted phenotypes. **The ranking of single-variant and region tests is
-the reverse of that in the deer data**: here the single-variant test is the more powerful and
-burden is the weakest. A likely reason is dilution: a 100 kb window of sequence data holds hundreds
-of rare variants of which two are causal, so the burden statistic is dominated by non-causal
-variants (in the deer, a window holds about one rare variant on average). The next section tests
-this with smaller windows.
+PLINK 2 agrees with the built-in scan (max difference in -log10 p below 0.05 for p > 1e-8) and the
+permutation null is calibrated for PLINK 2 (4.99-5.11%); burden and SKAT rejection rates were
+3.9-7.0% (the highest, 0.070 for burden in the second scenario, comes from 100 permutations and was
+not repeated). **The ranking of single-variant and region tests is the reverse of that in the deer
+data**, with and without calibration: the single-variant test is the more powerful and burden is the
+weakest (calibrated, at h2 = 0.01: 0.36 against 0.02 for burden and 0.11 for SKAT). A possible reason
+is dilution: a 100 kb window of sequence data holds on average 755 variants with MAF <= 0.05, of
+which two are causal, so the burden statistic is dominated by non-causal variants (in the deer, a
+window holds about one rare variant on average).
 
-### Does smaller windows fix it? (10 kb windows, rare-only scenarios, 50 phenotypes)
+### Does smaller windows fix it? (10 kb windows, rare-only scenarios, 100 phenotypes)
 
 ```bash
-python workflows/compare_tools.py --bgen data/1000g/chr22.bgen --chr 22 --n-sim 50 --window-mb 0.01 \
+python workflows/compare_tools.py --bgen data/1000g/chr22.bgen --chr 22 --n-sim 100 --window-mb 0.01 \
        --scenarios rare_only_h2_0.01,rare_only_h2_0.02 --outdir workflows/results/1000g_chr22/dilution_10kb
 ```
 
-389 windows of 10 kb hold 77 variants with MAF <= 0.05 on average (755 in the 100 kb windows).
+389 windows of 10 kb hold 77 variants with MAF <= 0.05 on average.
 
-| scenario | windows | PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT |
-|---|---|---|---|---|---|
-| rare_only_h2_0.01, 100 kb (100 phenotypes) | 40 | 0.17 | 0.36 | 0.02 | 0.11 |
-| rare_only_h2_0.01, 10 kb (50 phenotypes) | 389 | 0.19 | 0.36 | 0.14 | 0.22 |
-| rare_only_h2_0.02, 100 kb (100 phenotypes) | 40 | 0.54 | 0.94 | 0.09 | 0.34 |
-| rare_only_h2_0.02, 10 kb (50 phenotypes) | 389 | 0.52 | 0.92 | 0.12 | 0.42 |
+| scenario | phenotypes | windows | Bonferroni: PLINK 2 variant | PLINK 2 locus | rvtests burden | rvtests SKAT | calibrated: PLINK 2 (min P in window) | burden | SKAT | type I PLINK 2 / burden / SKAT |
+|---|---|---|---|---|---|---|---|---|---|---|
+| rare_only_h2_0.01 | 100 | 389 | 0.13 | 0.25 | 0.07 | 0.15 | 0.31 | 0.07 | 0.16 | 0.050 / 0.043 / 0.049 |
+| rare_only_h2_0.02 | 100 | 389 | 0.49 | 0.89 | 0.14 | 0.43 | 0.92 | 0.13 | 0.43 | 0.051 / 0.061 / 0.052 |
 
-Smaller windows help the region tests, but only partly, and the single-variant test stays the most
-powerful. The comparison is confounded with multiplicity (the Bonferroni threshold over windows is
-ten times stricter with 389 windows) and has a standard error of up to about 0.07 per value.
-Dilution is at most a partial explanation. Calibration on permuted phenotypes is unaffected
-(rejection 4.8-5.4%).
+Smaller windows help the region tests only a little (calibrated burden 0.02 -> 0.07 and 0.07 -> 0.13;
+SKAT 0.11 -> 0.16 and 0.39 -> 0.43) and the single-variant test stays the most powerful. Dilution is
+therefore at most a partial explanation. Calibration on permuted phenotypes is unaffected (type I
+4.3-6.1%). An earlier run of this test with 50 phenotypes suggested a larger benefit for burden
+(0.14 at h2 = 0.01); with 100 phenotypes it was 0.07, so single values of this size are noise
+(standard error up to 0.05).

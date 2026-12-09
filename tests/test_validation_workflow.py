@@ -37,3 +37,29 @@ def test_penetrance_matches_liability_model(tmp_path):
     t = pd.read_csv(tmp_path / "penetrance_validation.tsv", sep="\t")
     pen = t[t.quantity.str.startswith("penetrance")]
     assert len(pen) >= 6 and pen["abs_diff"].max() < 0.04
+
+
+def test_calibrated_power_has_the_right_size_and_detects_signal():
+    import numpy as np
+
+    path = os.path.join(HERE, "..", "workflows", "compare_tools.py")
+    spec = importlib.util.spec_from_file_location("compare_tools", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    rng = np.random.default_rng(0)
+    n_win, n = 40, 400
+    wins = [f"w{i}" for i in range(n_win)]
+    null = pd.DataFrame(rng.uniform(size=(n_win, n)), index=wins)
+    causal = [wins[k % n_win] for k in range(n)]
+
+    # signal-free "real" phenotypes: the hit rate of the causal window is at most ~ level / windows
+    real0 = pd.DataFrame(rng.uniform(size=(n_win, n)), index=wins)
+    power0, thr = mod.calibrated_power(real0, null, causal)
+    assert power0 < 0.02 and thr > 0
+
+    # a clear signal in the causal window is detected, however many windows there are
+    real1 = real0.copy()
+    for k, w in enumerate(causal):
+        real1.at[w, k] = 1e-12
+    assert mod.calibrated_power(real1, null, causal)[0] == 1.0
