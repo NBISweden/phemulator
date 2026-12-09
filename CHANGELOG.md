@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+Added
+- `phemulator score`: AUC of ranking the causal variant or region (`auc_variant`, `auc_region`); `--curves PREFIX` writes
+  pooled ROC, power-against-threshold and power-against-error-rate tables (`--plot` draws them);
+  `phemulator plot` overlays several tools. Plotting needs the optional `matplotlib` (`phemulator[plot]`).
+
 ## 2.0.0 - 2026-12-09
 
 Added
