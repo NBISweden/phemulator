@@ -3,6 +3,11 @@
 ## Unreleased
 
 Added
+- General genotype coding (`--rare_coding`, `--common_coding`, `coding=` in classes): any three values for
+  genotypes 0/1/2, e.g. `0:1:0` for overdominance.
+- `--epistasis`: pairwise interactions between causal variants (product of the coded genotypes), with the
+  pairs in the truth JSON. A `variance_partition` (additive, dominance, epistatic shares) is written when
+  either option is used.
 - Variant classes: `--annotation_file` (a table with a `class` label per variant) and repeatable `--class`
   (name, number, annotation label, MAF range, effect distribution, protective fraction, coding) replace the
   fixed rare/common pair; the truth JSON records each variant's class and label.

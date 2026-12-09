@@ -88,10 +88,16 @@ def build_parser():
                    help="Ascertainment: sample this many cases (with --n_controls) per binary "
                         "phenotype; the rest of the cohort gets NA.")
     p.add_argument("--n_controls", type=int, default=d.n_controls, help="See --n_cases.")
-    p.add_argument("--rare_coding", default=d.rare_coding, choices=["additive", "dominant", "recessive"],
-                   help="Genotype coding of rare causal variants in the genetic value.")
-    p.add_argument("--common_coding", default=d.common_coding,
-                   choices=["additive", "dominant", "recessive"], help="Same for common variants.")
+    p.add_argument("--rare_coding", default=d.rare_coding, type=_coding_arg, metavar="CODING",
+                   help="Genotype coding of rare causal variants in the genetic value: additive, dominant, "
+                        "recessive, or the values of genotypes 0/1/2 as 0:1:0 (overdominant), 0:0.5:1, ...")
+    p.add_argument("--common_coding", default=d.common_coding, type=_coding_arg, metavar="CODING",
+                   help="Same for common variants.")
+    p.add_argument("--epistasis", dest="epistasis", action="append", type=_class_arg, default=None,
+                   metavar="SPEC",
+                   help="Interaction between pairs of causal variants, repeatable: num=1,eff_mean=0.5,"
+                        "eff_std_dev=0.1,among=common (classes the pair is drawn from, `|`-separated; "
+                        "default all). The coded genotypes of the pair multiply.")
     p.add_argument("--annotation_file", default=d.annotation_file,
                    help="CSV/TSV with a `class` label per variant (columns variant_id, or chrom and pos).")
     p.add_argument("--class", dest="classes", action="append", type=_class_arg, default=None,
@@ -103,6 +109,13 @@ def build_parser():
                    help="Scale each effect by (2p(1-p))^(alpha/2), p = allele frequency; "
                         "-1 gives every variant about the same variance. Default: off.")
     return p
+
+
+def _coding_arg(text):
+    try:
+        return classes.parse_coding(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def _class_arg(text):
@@ -133,14 +146,14 @@ def apply_config(parser, cfg):
     types = {a.dest: a.type for a in parser._actions}
     for key, value in cfg.items():
         convert = types.get(key)
-        if key == "classes":
+        if key in ("classes", "epistasis"):
             continue                       # a list of class definitions, validated when the run starts
         if value is not None and convert is not None:
             if convert is int and isinstance(value, float) and not value.is_integer():
                 parser.error(f"--config: {key} must be an integer, got {value}")
             try:
                 cfg[key] = convert(value)
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, argparse.ArgumentTypeError):
                 parser.error(f"--config: invalid value for {key}: {value!r}")
     parser.set_defaults(**cfg)
 
@@ -221,6 +234,9 @@ def run(S):
             sim = {"phenotype": f"y_{i}", "region": region,
                    "variants": res["variants_data"].to_dict(orient="records"),
                    "y_mean": float(np.nanmean(res["y"])), "y_sd": float(np.nanstd(res["y"]))}
+            for key in ("variance_partition", "epistatic_pairs"):
+                if key in res:
+                    sim[key] = res[key]
             if "introduced_fraction" in res:
                 sim["introduced_fraction"] = res["introduced_fraction"]
             sims.append(sim)
@@ -286,12 +302,17 @@ def main(argv=None):
     if not args.bgen_file_path:
         parser.error("--bgen_file_path is required (on the command line or in --config)")
     del args.config
-    if args.classes:
+    if args.epistasis:
         try:
-            classes.normalise_classes(args.classes)
+            args.epistasis = classes.normalise_epistasis(args.epistasis)    # typed, complete records
         except ValueError as exc:
             parser.error(str(exc))
-        if not args.annotation_file and any("label" in c for c in args.classes):
+    if args.classes:
+        try:
+            args.classes = classes.normalise_classes(args.classes)
+        except ValueError as exc:
+            parser.error(str(exc))
+        if not args.annotation_file and any(c.get("label") for c in args.classes):
             parser.error("a class with a label needs --annotation_file")
     if args.n_null < 0:
         parser.error("--n_null must be >= 0")

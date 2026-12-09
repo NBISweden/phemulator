@@ -172,16 +172,35 @@ def load_base_phenotype(path, column, samples, iid_column="IID"):
     return base
 
 
-CODINGS = ("additive", "dominant", "recessive")
-
-
 def code_genotype(gt, coding):
-    """Genotype as it enters the genetic value."""
-    if coding == "dominant":
-        return (gt > 0).astype(float)
-    if coding == "recessive":
-        return (gt == 2).astype(float)
-    return gt
+    """Genotype as it enters the genetic value (``coding``: see :func:`phemulator.classes.parse_coding`)."""
+    if coding == "additive":
+        return gt
+    return np.asarray(cls.coding_values(coding))[gt]
+
+
+def variance_partition(coded, genotypes, g):
+    """Split the variance of the genetic value ``g`` into additive, dominance and epistatic shares.
+
+    The shares are realised in the cohort: the genetic value is regressed on the centred 0/1/2
+    genotypes of the causal variants (additive share), then on the heterozygote indicators as well
+    (the increase is the dominance share); what no single-locus function explains is attributed to
+    interactions. Returns None when the genetic value has no variance.
+    """
+    g = np.asarray(g, dtype=float)
+    total = float(np.var(g))
+    if total <= 0 or not np.isfinite(total):
+        return None
+    gc = g - g.mean()
+    add = np.column_stack([np.asarray(x, dtype=float) - np.mean(x) for x in genotypes])
+    het = np.column_stack([(np.asarray(x) == 1).astype(float) - np.mean(np.asarray(x) == 1)
+                           for x in genotypes])
+
+    def r2(design):
+        coef = np.linalg.lstsq(design, gc, rcond=None)[0]
+        return float(np.clip(np.var(design @ coef) / total, 0.0, 1.0))
+    r_add, r_full = r2(add), r2(np.hstack([add, het]))
+    return {"additive": r_add, "dominance": max(r_full - r_add, 0.0), "epistasis": max(1.0 - r_full, 0.0)}
 
 
 def ascertain(y, n_cases, n_controls, rng):
@@ -220,8 +239,14 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         if not 0 <= val <= 1:
             raise ValueError(f"{label} must be between 0 and 1, got {val}")
     for label, val in (("rare_coding", S.rare_coding), ("common_coding", S.common_coding)):
-        if not S.classes and val not in CODINGS:
-            raise ValueError(f"{label} must be one of {', '.join(CODINGS)}, got {val!r}")
+        if not S.classes:
+            try:
+                cls.parse_coding(val)
+            except ValueError as exc:
+                raise ValueError(f"{label}: {exc}") from None
+    epistasis = cls.normalise_epistasis(S.epistasis)
+    if epistasis and S.penetrance is not None:
+        raise ValueError("epistasis cannot be combined with --penetrance (the genetic value is not used)")
     if S.penetrance is not None:
         if not 0 < S.penetrance <= 1 or not 0 <= S.phenocopy < 1:
             raise ValueError("penetrance must be in (0, 1] and phenocopy in [0, 1)")
@@ -240,6 +265,8 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         signed = S.rare_protective_fraction > 0 or S.common_protective_fraction > 0
     rows = []
     genotypes = []
+    coded = []
+    codings = []
     y = np.zeros(bgen.nb_samples)
     for n_var, name in enumerate(variants["selected_variants"]):
         variant = bgen.get_variant(name)[0]
@@ -274,9 +301,32 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         rows.append(row)
         gt = fix_gt(variant[1])
         genotypes.append(gt)
-        y = y + eff * code_genotype(gt, coding)
+        coding = cls.parse_coding(coding)
+        codings.append(coding)
+        coded.append(code_genotype(gt, coding))
+        y = y + eff * coded[-1]
+    pairs = []
+    for spec in epistasis:             # drawn after the main effects, so those do not change
+        pool = [i for i, r in enumerate(rows) if spec["among"] is None or r["type"] in spec["among"]]
+        taken = {(q["a"], q["b"]) for q in pairs}
+        free = [(a, b) for k, a in enumerate(pool) for b in pool[k + 1:]
+                if (rows[a]["variant_name"], rows[b]["variant_name"]) not in taken]
+        if len(free) < spec["num"]:
+            raise ValueError(f"epistasis: {len(free)} variant pair(s) available, {spec['num']} requested "
+                             "(a pair needs two causal variants of the chosen classes)")
+        chosen = rng.choice(len(free), size=spec["num"], replace=False)
+        effs = rng.normal(spec["eff_mean"], spec["eff_std_dev"], size=spec["num"])
+        for k, e in zip(chosen, effs):
+            a, b = free[int(k)]
+            pairs.append({"a": rows[a]["variant_name"], "b": rows[b]["variant_name"], "eff": float(e)})
+            y = y + e * coded[a] * coded[b]
+    nonadditive = bool(pairs) or any(c != "additive" for c in codings)
+    partition = variance_partition(coded, genotypes, y) if nonadditive else None
+    if nonadditive:
+        for r, c in zip(rows, codings):
+            r["coding"] = c
     columns = (["variant_name", "chr", "pos", "type", "eff", "maf"] + (["annotation"] if specs else [])
-               + (["protective"] if signed else []))
+               + (["protective"] if signed else []) + (["coding"] if nonadditive else []))
     introduced_fraction = None
     if base is not None:
         ok = np.isfinite(base)
@@ -286,7 +336,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
                 raise ValueError("Genetic value has zero variance; cannot scale to the requested h2.")
             zb = (base - base[ok].mean()) / base[ok].std()
             introduced = np.sqrt(S.h2) * (y - y[ok].mean()) / sd_g
-            for r in rows:                    # effects in standard deviations of the final phenotype
+            for r in rows + pairs:            # effects in standard deviations of the final phenotype
                 r["eff_scaled"] = r["eff"] * np.sqrt(S.h2) / sd_g
             columns.append("eff_scaled")
             y_out = np.sqrt(1.0 - S.h2) * zb + introduced
@@ -304,7 +354,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         if sd_g == 0:
             raise ValueError("Genetic value has zero variance; cannot scale to the requested h2.")
         scale = np.sqrt(S.h2) / sd_g
-        for r in rows:
+        for r in rows + pairs:
             r["eff_scaled"] = r["eff"] * scale
         columns.append("eff_scaled")
         h2_bg = S.h2_background if background is not None else 0.0
@@ -328,4 +378,8 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
     out = {"region": variants["region"], "variants_data": table, "y": y}
     if introduced_fraction is not None:
         out["introduced_fraction"] = introduced_fraction
+    if partition is not None:
+        out["variance_partition"] = partition
+    if pairs:
+        out["epistatic_pairs"] = pairs
     return out

@@ -168,6 +168,8 @@ Run on the red deer genotypes (chromosome 1, 200 phenotypes per block); results 
 | Mendelian (penetrance 0.6, phenocopy 0.05) | realised case rate of carriers / non-carriers | 0.6005 (z 0.6) / 0.0501 (z 0.2) |
 | Ascertainment (300 cases, 600 controls) | counts per phenotype, rest NA | exact in all 200 |
 | Coding | mean difference between genotype classes, in effect units | additive 1 and 1, dominant 1 and 0, recessive 0 and 1 (all within 1e-4) |
+| Overdominant coding `0:1:0` | realised additive share of the genetic variance vs Hardy-Weinberg theory | 0.151 vs 0.149 |
+| Pure epistasis (two common variants) | realised epistatic share vs theory for independent loci | 0.243 vs 0.293; with the partner permuted (LD broken) 0.291; mean r² of the real pairs 0.14, which explains the gap |
 | Classes (synthetic annotation) | label, MAF range, number per class, distinct variants | 800 of 800, 800 of 800, 200 of 200, 200 of 200 |
 
 ## ROC, AUC and power curves

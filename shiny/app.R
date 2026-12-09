@@ -116,7 +116,7 @@ ui <- page_sidebar(
         conditionalPanel("input.use_classes",
           textAreaInput("classes_text", "One class per line:", d$classes_text, rows = 5, width = "100%"),
           p("Same syntax as the tool's ", code("--class"), ": name, num, maf_min, maf_max, eff_mean, ",
-            "eff_std_dev, protective_fraction, coding and label. Labels need an annotation table ",
+            "eff_std_dev, protective_fraction, coding (a name, or three values for genotypes 0/1/2 such as 0:1:0 for overdominance) and label. Labels need an annotation table ",
             "(", code("--annotation_file"), ") and are not used in this preview, where the typical MAF ",
             "of a class is the middle of its MAF range.", class = "text-muted small"))
       ),

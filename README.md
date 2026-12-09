@@ -145,7 +145,8 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--mask_causal` | off | Also write `<name>.causal_variants.txt` (one variant id per line, ready for `plink2 --exclude`). Analyse without the causal variants and they must be found through LD; `phemulator score` then reports `n_causal_not_tested` and scores the causal region instead of the variant. |
 | `--penetrance`, `--phenocopy` | off, 0 | Mendelian binary trait: an individual with at least one copy of any causal allele is a case with probability `--penetrance`, any other with probability `--phenocopy`. No liability or noise model, so not combined with `--h2`, `--prevalence`, a background or `--phenotype_file`. The prevalence follows from the carrier frequency. The JSON reports realised penetrance per causal variant as for liability traits. |
 | `--n_cases`, `--n_controls` | 0, 0 | Case-control ascertainment of a binary trait: sample this many cases and controls per phenotype; everyone else gets `NA` (coded `NA` in the `.pheno`). Realised penetrance in the JSON describes the whole cohort. |
-| `--rare_coding`, `--common_coding` | `additive` | How genotypes enter the genetic value: `additive` (0/1/2), `dominant` (at least one effect allele) or `recessive` (two copies). Recessive coding of rare variants leaves almost no carriers; the run stops if the genetic value has no variance. |
+| `--rare_coding`, `--common_coding` | `additive` | How genotypes enter the genetic value: `additive` (0/1/2), `dominant` (at least one effect allele), `recessive` (two copies), or any three values for genotypes 0, 1 and 2 written `a:b:c`, e.g. `0:1:0` (overdominant: only heterozygotes are affected) or `0:0.5:1`. Recessive coding of rare variants leaves almost no carriers; the run stops if the genetic value has no variance. Also available per class (`coding=` in `--class`). |
+| `--epistasis` | – | Interaction between pairs of causal variants, repeatable: `num=1,eff_mean=0.5,eff_std_dev=0.1,among=common`. The coded genotypes of the two variants multiply and the term is added to the genetic value; pairs are drawn among the causal variants of the classes in `among` (`|`-separated type names, default all), so there must be at least two. Excluded with `--penetrance`. `--alpha` scales the main effects only. |
 | `--annotation_file` | – | CSV/TSV with one row per annotated variant: a `class` column (any label, e.g. `lof`, `missense`, `enhancer`) and either `variant_id` (matching the genotype file) or `chrom` and `pos`. |
 | `--class` | – | A variant class, repeatable; replaces the rare/common pair (`--num_rare`, `--rare_eff_mean`, ... are then ignored). `SPEC` is `key=value,...` with `name`, `num`, `label` (annotation labels, `|`-separated; `unannotated` selects variants not in the table), `maf_min`, `maf_max`, `eff_mean`, `eff_std_dev`, `protective_fraction`, `coding`. Also available as a `classes` list in a `--config` file. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
@@ -269,3 +270,17 @@ class (`type`) and label (`annotation`). The Shiny explorer has a *Custom varian
 classes are previewed at the middle of their MAF range; labels need the real annotation, so they are only
 exported). Tools such as VEP or SnpEff can produce the table with a
 one-line script (variant id, consequence mapped to a label).
+
+### Non-additive effects and epistasis
+
+With `--h2` the genetic value is rescaled to the requested variance whatever its form, so `h2` is the
+share of variance explained by the causal variants in the **broad** sense: additive, dominance and
+interaction together. Whenever a non-additive coding or an interaction is used, every simulation in the
+JSON gets a `variance_partition` with the **realised** additive, dominance and epistatic shares of the
+genetic variance (the genetic value regressed on the 0/1/2 genotypes, then also on heterozygote
+indicators; what remains is interaction), each variant records its `coding`, and `epistatic_pairs` lists
+the pairs with their effects (`eff`, and `eff_scaled` with `--h2`). A test of the additive kind
+(the default in `--glm`) sees only the additive share, so effects such as `0:1:0` call for genotypic or
+dominance models in the analysis. With a binary trait the partition refers to the liability scale. Pairs of
+rare variants carry almost no signal because almost nobody has both rare genotypes, and the default
+design (2 rare + 1 common) has no common-common pair: use `among=rare|common` or define classes.

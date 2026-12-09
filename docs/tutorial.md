@@ -253,6 +253,39 @@ phemulator --bgen_file_path cohort.bgen --bed_regions_path genes.bed --my_chr al
 
 The output phenotype is `sqrt(1 − h²) · z(real) + sqrt(h²) · z(genetic value)`: the real phenotype keeps its noise, covariate effects and relatedness, and the introduced variants explain `h²` of the final variance. Individuals missing the phenotype stay `NA`.
 
+### Example 7: non-additive effects and epistasis
+
+So far every copy of the allele adds the same amount. Biology is not always that polite.
+
+**Dominance.** Give each genotype its own value with a three-number coding for genotypes 0, 1, 2:
+
+```bash
+phemulator ... --h2 0.1 --common_coding 0:1:0      # overdominant: only heterozygotes shift the trait
+phemulator ... --h2 0.1 --rare_coding dominant     # (0, 1, 1)
+```
+
+`additive` is `0:1:2`, `dominant` is `0:1:1`, `recessive` is `0:0:1`. A coding can also be set per class (`coding=0:1:0` in `--class`).
+
+**Epistasis.** An interaction between two variants adds `β · c(g_a) · c(g_b)` to the genetic value, where `c` is each variant's coding:
+
+```bash
+phemulator ... --h2 0.1 --num_common 2 --epistasis num=1,eff_mean=1.0,eff_std_dev=0,among=common
+```
+
+The pair is drawn among the causal variants of the named classes (here the common ones, so you need at least two). The pairs and their effects are written to `epistatic_pairs` in the JSON.
+
+**How much of the signal is which?** With either option each simulation gets a `variance_partition`:
+
+```
+"variance_partition": {"additive": 0.0375, "dominance": 0.9625, "epistasis": 0.0}
+```
+
+(From `--num_rare 0 --num_common 1 --common_coding 0:1:0` on the toy data: one overdominant variant with MAF 0.4 is almost purely dominance variance. With the default two additive rare variants as well, the additive share is about 0.97 instead, because their effects dominate.)
+
+These are the realised shares of the genetic variance: what a linear model on the 0/1/2 genotypes could explain, what a heterozygote term adds, and what is left over, which is interaction. This is the thing to look at before judging a method: a standard additive scan only sees the first share, so a strongly overdominant or epistatic architecture will look "low powered" for reasons that have nothing to do with the method. (For example, two common causal variants with a product term gave 0.90 additive and 0.10 epistatic on the toy data. Even a pure interaction usually has an additive part, because `g_a · g_b` correlates with each genotype alone unless both allele frequencies are 0.5.) Rare variants are poor candidates: almost nobody carries two copies, or two rare variants at once.
+
+Note what `--h2` means now: the variance explained by the causal variants in the **broad** sense (additive + dominance + interaction), not the narrow-sense heritability a GWAS estimates.
+
 ---
 
 ## 5. Closing the loop: analyse and score
@@ -328,6 +361,8 @@ Now the variance has three parts: `h2` (causal variants you introduced), `h2_bac
 | Additive model | Effects add up across copies and across variants |
 | h² | Share of phenotype variance explained by the causal variants |
 | Liability threshold | Binary trait obtained by thresholding a continuous liability |
+| Dominance | Heterozygotes do not sit midway between the homozygotes |
+| Epistasis | The effect of one variant depends on the genotype at another |
 | Penetrance | P(case \| genotype) |
 | LD | Correlation between neighbouring variants |
 | Burden test | Collapses rare variants into one score; best when effects share a sign |

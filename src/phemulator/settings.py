@@ -53,6 +53,7 @@ class Settings:
             the cohort; everyone else gets NA. The realised penetrance in the JSON describes the
             whole cohort (the population), not the ascertained sample.
         rare_coding / common_coding: How genotypes enter the genetic value: ``additive`` (0/1/2),
+            any three genotype values such as ``0:1:0`` (overdominant),
             ``dominant`` (carrier of at least one effect allele = 1) or ``recessive`` (two copies = 1).
         mask_causal: Also write ``<name>.causal_variants.txt`` (one variant id per line, ready for
             ``plink2 --exclude``) so that downstream analyses can run without the causal variants and
@@ -68,6 +69,8 @@ class Settings:
             ``class`` label per variant and a list of class definitions (name, num, label, maf_min,
             maf_max, eff_mean, eff_std_dev, protective_fraction, coding) that replaces the
             rare/common pair (num_rare, rare_eff_mean, ... are then ignored).
+        epistasis: Interaction definitions (num, eff_mean, eff_std_dev, among): pairs of causal variants
+            whose coded genotypes multiply, added to the genetic value (see :mod:`phemulator.classes`).
         alpha: If set, every drawn effect is multiplied by ``(2 p (1 - p)) ** (alpha / 2)``
             (``p`` = the variant's allele frequency), a continuous frequency dependence on top
             of the rare/common distributions. ``alpha = -1`` makes every variant explain about
@@ -111,6 +114,7 @@ class Settings:
     background_chr: str = "all"
     annotation_file: str = ""
     classes: Optional[list] = None
+    epistasis: Optional[list] = None
 
     @property
     def binary(self):

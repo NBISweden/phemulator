@@ -11,13 +11,68 @@ either a ``variant_id`` column matching the variant ids of the genotype file or 
 ``pos`` columns. Variants that are not in the table have no label; a class with the label
 ``unannotated`` selects them.
 """
+import numpy as np
 import pandas as pd
 
-CODINGS = ("additive", "dominant", "recessive")
+NAMED_CODINGS = {"additive": (0.0, 1.0, 2.0), "dominant": (0.0, 1.0, 1.0), "recessive": (0.0, 0.0, 1.0)}
+CODINGS = tuple(NAMED_CODINGS)
 _FIELDS = {"name", "num", "label", "maf_min", "maf_max", "eff_mean", "eff_std_dev",
            "protective_fraction", "coding"}
 _ALIASES = {"eff_sd": "eff_std_dev", "labels": "label"}
 UNANNOTATED = "unannotated"
+
+
+def parse_coding(value):
+    """Canonical genotype coding: a name (additive, dominant, recessive) or three genotype values.
+
+    The values are those of genotypes 0, 1 and 2 (copies of the effect allele) in the genetic value,
+    written ``0:1:0`` (overdominant), ``0:0.5:1`` ... or given as a list of three numbers. A triplet
+    that equals a named coding is returned under its name.
+    """
+    if isinstance(value, str) and value.strip() in NAMED_CODINGS:
+        return value.strip()
+    try:
+        parts = value.replace(":", " ").split() if isinstance(value, str) else list(value)
+        vals = tuple(float(x) for x in parts)
+    except (TypeError, ValueError):
+        vals = ()
+    if len(vals) != 3 or not all(np.isfinite(vals)):
+        raise ValueError(f"coding {value!r}: use additive, dominant, recessive or three genotype "
+                         "values such as 0:1:0")
+    if vals[0] == vals[1] == vals[2]:
+        raise ValueError(f"coding {value!r}: the three values must not all be equal")
+    for name, named in NAMED_CODINGS.items():
+        if vals == named:
+            return name
+    return ":".join(format(v, "g") for v in vals)
+
+
+def coding_values(coding):
+    """The three genotype values (for 0, 1, 2 copies) of a coding."""
+    c = parse_coding(coding)
+    return NAMED_CODINGS.get(c) or tuple(float(x) for x in c.split(":"))
+
+
+def normalise_epistasis(entries):
+    """Validate epistasis definitions (a list of dicts); returns a list of dicts."""
+    out = []
+    for e in entries or []:
+        e = {_ALIASES.get(k, k): v for k, v in dict(e).items()}
+        unknown = sorted(set(e) - {"num", "eff_mean", "eff_std_dev", "among"})
+        if unknown:
+            raise ValueError(f"epistasis: unknown field(s) {', '.join(unknown)}")
+        among = e.get("among")
+        if isinstance(among, str):
+            among = [x.strip() for x in among.split("|") if x.strip()]
+        try:
+            spec = {"num": int(float(e.get("num", 1))), "eff_mean": float(e.get("eff_mean", 1.0)),
+                    "eff_std_dev": float(e.get("eff_std_dev", 0.1)), "among": list(among) if among else None}
+        except (TypeError, ValueError):
+            raise ValueError("epistasis: num, eff_mean and eff_std_dev must be numbers") from None
+        if spec["num"] < 1 or spec["eff_std_dev"] < 0:
+            raise ValueError("epistasis: num must be >= 1 and eff_std_dev >= 0")
+        out.append(spec)
+    return out
 
 
 def normalise_classes(classes):
@@ -42,15 +97,17 @@ def normalise_classes(classes):
                 "maf_min": float(c.get("maf_min", 0.0)), "maf_max": float(c.get("maf_max", 0.5)),
                 "eff_mean": float(c.get("eff_mean", 1.0)), "eff_std_dev": float(c.get("eff_std_dev", 0.1)),
                 "protective_fraction": float(c.get("protective_fraction", 0.0)),
-                "coding": str(c.get("coding", "additive"))}
+                "coding": c.get("coding", "additive")}
         if spec["num"] < 0:
             raise ValueError(f"class {name!r}: num must be >= 0")
         if not 0 <= spec["maf_min"] < spec["maf_max"] <= 0.5:
             raise ValueError(f"class {name!r}: need 0 <= maf_min < maf_max <= 0.5")
         if not 0 <= spec["protective_fraction"] <= 1:
             raise ValueError(f"class {name!r}: protective_fraction must be between 0 and 1")
-        if spec["coding"] not in CODINGS:
-            raise ValueError(f"class {name!r}: coding must be one of {', '.join(CODINGS)}")
+        try:
+            spec["coding"] = parse_coding(spec["coding"])
+        except ValueError as exc:
+            raise ValueError(f"class {name!r}: {exc}") from None
         out.append(spec)
     if sum(s["num"] for s in out) < 1:
         raise ValueError("classes: choose at least one causal variant")

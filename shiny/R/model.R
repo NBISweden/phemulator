@@ -9,7 +9,8 @@
 # * default noise:  e ~ N(err_mean, err_sd), drawn per individual
 # * with h2:        genetic value standardised and scaled to variance h2, noise variance 1 - h2
 # * with alpha:     each effect is multiplied by (2p(1-p))^(alpha/2); here p is the class MAF
-# * coding:  genotypes enter the genetic value as additive (0/1/2), dominant (>0) or recessive (==2)
+# * coding:  genotypes enter the genetic value as additive (0/1/2), dominant (>0), recessive (==2) or
+#            any three values for genotypes 0/1/2 written 0:1:0 (custom classes; epistasis is only in the CLI)
 # * with prevalence: the top `prevalence` fraction of y become cases (liability threshold)
 # * Mendelian:   carriers of any causal allele are cases with probability `penetrance`, the others
 #                with probability `phenocopy` (no h2, no prevalence)
@@ -46,6 +47,15 @@ default_params <- function() {
   )
 }
 
+# Values of genotypes 0, 1, 2 for a coding (name or "a:b:c"); NULL when invalid.
+coding_values <- function(coding) {
+  named <- list(additive = c(0, 1, 2), dominant = c(0, 1, 1), recessive = c(0, 0, 1))
+  if (coding %in% names(named)) return(named[[coding]])
+  v <- suppressWarnings(as.numeric(strsplit(coding, ":", fixed = TRUE)[[1]]))
+  if (length(v) != 3 || anyNA(v) || !all(is.finite(v)) || length(unique(v)) == 1) return(NULL)
+  v
+}
+
 # Class definitions typed as one `--class` per line: name=lof,num=2,label=lof,maf_max=0.05,eff_mean=1.5
 parse_classes <- function(text) {
   fields <- c("name", "num", "label", "maf_min", "maf_max", "eff_mean", "eff_std_dev",
@@ -72,8 +82,8 @@ parse_classes <- function(text) {
       stop("Class '", spec$name, "': need 0 <= maf_min < maf_max <= 0.5.")
     if (spec$protective_fraction < 0 || spec$protective_fraction > 1)
       stop("Class '", spec$name, "': protective_fraction must be between 0 and 1.")
-    if (!spec$coding %in% c("additive", "dominant", "recessive"))
-      stop("Class '", spec$name, "': coding must be additive, dominant or recessive.")
+    if (is.null(coding_values(spec$coding)))
+      stop("Class '", spec$name, "': coding must be additive, dominant, recessive or three values like 0:1:0.")
     spec
   })
   if (anyDuplicated(sapply(out, `[[`, "name"))) stop("Class names must be unique.")
@@ -127,8 +137,7 @@ check_params <- function(p) {
 code_genotypes <- function(G, type, p, coding = NULL) {
   if (is.null(coding)) coding <- ifelse(type == "rare", p$rare_coding, p$common_coding)
   for (j in seq_len(ncol(G))) {
-    if (coding[j] == "dominant") G[, j] <- as.numeric(G[, j] > 0)
-    if (coding[j] == "recessive") G[, j] <- as.numeric(G[, j] == 2)
+    if (coding[j] != "additive") G[, j] <- coding_values(coding[j])[G[, j] + 1]
   }
   G
 }

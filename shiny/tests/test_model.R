@@ -196,4 +196,16 @@ set.seed(2); b <- simulate_once(modifyList(p, list(num_rare = 2L, num_common = 2
                                                     classes_text = "name=x,num=1")))
 expect(identical(a$y, b$y), "default mode is unchanged by the classes code")
 
+# --- general genotype coding in custom classes -----------------------------------------------------
+expect(identical(coding_values("0:1:0"), c(0, 1, 0)) && is.null(coding_values("1:1:1")) && is.null(coding_values("x")),
+       "coding values parse, invalid codings are rejected")
+Gt <- matrix(c(0, 1, 2, 1), ncol = 1)
+expect(identical(as.numeric(code_genotypes(Gt, "x", p, "0:1:0")), c(0, 1, 0, 1)) &&
+       identical(as.numeric(code_genotypes(Gt, "x", p, "dominant")), c(0, 1, 1, 1)) &&
+       identical(as.numeric(code_genotypes(Gt, "x", p, "0:0.5:1")), c(0, 0.5, 1, 0.5)), "general coding is applied")
+od <- modifyList(p, list(use_classes = TRUE, classes_text = "name=od,num=2,maf_min=0.2,eff_mean=1,coding=0:1:0", N = 200L))
+expect(length(check_params(od)) == 0 && identical(jsonlite::fromJSON(config_json(od))$classes$coding, "0:1:0"),
+       "a general coding is accepted and exported")
+expect(length(check_params(modifyList(od, list(classes_text = "name=a,coding=1:1:1")))) == 1, "constant coding is flagged")
+
 cat(sprintf("All %d R checks passed.\n", n_ok))

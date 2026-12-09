@@ -9,6 +9,9 @@ Each block simulates from the real genotypes and checks the output against what 
 * ``ascertainment``: ``n_cases`` and ``n_controls`` are sampled exactly, everyone else is NA.
 * ``coding``: one common causal variant with a known effect, tiny noise. The mean phenotype difference
   between genotype classes is 1 and 1 (additive), 1 and 0 (dominant) or 0 and 1 (recessive) effect units.
+* ``nonadditive``: an overdominant causal variant (coding ``0:1:0``) and a pure interaction between two
+  common variants; the realised additive and epistatic shares of the genetic variance are compared with
+  Hardy-Weinberg theory (real genotypes deviate a little: LD between the pair, departures from HWE).
 * ``classes``: with a synthetic annotation table (labels assigned to variants at random), every causal
   variant must carry its class's label, lie in its MAF range, and each class must get its ``num``.
 
@@ -148,6 +151,56 @@ def classes(args, bgen):
              "observed": ok_dist, "z": ok_dist - n, "n": n}]
 
 
+def nonadditive(args, bgen):
+    """Overdominant coding and a pure interaction: realised variance shares against Hardy-Weinberg theory."""
+    rows = []
+    S = base_settings(args, "overdominant", num_sim=args.n_sim, h2=0.1,
+                      classes=[{"name": "od", "num": 1, "maf_min": 0.25, "eff_mean": 1.0, "eff_std_dev": 0.0,
+                                "coding": "0:1:0"}])
+    truth, _ = phenotypes(run(S))
+    obs, exp = [], []
+    for sim in truth["simulations"]:
+        p = sim["variants"][0]["maf"]
+        q = 1 - p
+        va, vd = 2 * p * q * (q - p) ** 2, (2 * p * q) ** 2       # genotypic values (0, 1, 0)
+        exp.append(va / (va + vd))
+        obs.append(sim["variance_partition"]["additive"])
+    rows.append({"block": "overdominant 0:1:0", "check": "additive share of the genetic variance",
+                 "expected": float(np.mean(exp)), "observed": float(np.mean(obs)),
+                 "z": float(np.mean(np.array(obs) - np.array(exp))), "n": len(obs)})
+    S = base_settings(args, "epistasis", num_sim=args.n_sim, h2=0.1,
+                      classes=[{"name": "c", "num": 2, "maf_min": 0.25, "eff_mean": 0.0, "eff_std_dev": 0.0}],
+                      epistasis=[{"num": 1, "eff_mean": 1.0, "eff_std_dev": 0.0}])
+    truth, _ = phenotypes(run(S))
+    obs, exp, tot, broken, r2 = [], [], [], [], []
+    rng = np.random.default_rng(args.seed)
+    for sim in truth["simulations"]:
+        a, c = (genotype_of(bgen, v["variant_name"]) for v in sim["variants"])
+        r2.append(np.corrcoef(a, c)[0, 1] ** 2)
+        c = rng.permutation(c)                                  # the same pair with LD broken
+        g = a * c
+        X = np.column_stack([np.ones(len(a)), a, c, a == 1, c == 1]).astype(float)
+        broken.append(1 - np.var(X @ np.linalg.lstsq(X, g, rcond=None)[0]) / np.var(g))
+        (pa, pb) = (v["maf"] for v in sim["variants"])
+        ma, mb, sa, sb = 2 * pa, 2 * pb, 2 * pa * (1 - pa), 2 * pb * (1 - pb)
+        exp.append(sa * sb / (sa * sb + mb ** 2 * sa + ma ** 2 * sb))     # independent loci
+        part = sim["variance_partition"]
+        obs.append(part["epistasis"])
+        tot.append(part["additive"] + part["dominance"] + part["epistasis"])
+    rows.append({"block": "pure epistasis", "check": "epistatic share (independent-loci theory)",
+                 "expected": float(np.mean(exp)), "observed": float(np.mean(obs)),
+                 "z": float(np.mean(np.array(obs) - np.array(exp))), "n": len(obs)})
+    rows.append({"block": "pure epistasis", "check": "same pairs with LD broken (permuted partner)",
+                 "expected": float(np.mean(exp)), "observed": float(np.mean(broken)),
+                 "z": float(np.mean(np.array(broken) - np.array(exp))), "n": len(broken)})
+    rows.append({"block": "pure epistasis", "check": "mean r^2 between the two variants (LD)",
+                 "expected": 0.0, "observed": float(np.mean(r2)), "z": float(np.mean(r2)), "n": len(r2)})
+    rows.append({"block": "pure epistasis", "check": "shares sum to one", "expected": 1.0,
+                 "observed": float(np.mean(tot)), "z": float(np.max(np.abs(np.array(tot) - 1))),
+                 "n": len(tot)})
+    return rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bgen", default=os.path.join(ROOT, "data", "Rum_recoded_repos.bgen"))
@@ -159,7 +212,7 @@ def main(argv=None):
     os.makedirs(args.outdir, exist_ok=True)
     rows = []
     with open_genotypes(args.bgen) as bgen:
-        for block in (mendelian, ascertainment, coding, classes):
+        for block in (mendelian, ascertainment, coding, classes, nonadditive):
             rows += block(args, bgen)
     table = pd.DataFrame(rows)
     table.to_csv(os.path.join(args.outdir, "options_validation.tsv"), sep="\t", index=False,
