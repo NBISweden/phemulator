@@ -67,6 +67,10 @@ def validate_regions(bgen, regions, S):
         except StopIteration:
             break
         except Exception as e:  # keep scanning on malformed variants
+            if "unphased" in str(e).lower():
+                sys.exit(f"{e}\nThe BGEN holds phased genotypes, which pybgen cannot read. Erase the phase "
+                         "first, e.g. `plink2 --pfile x --make-pgen erase-phase --out y` followed by "
+                         "`plink2 --pfile y --export bgen-1.2 bits=8 --out z`, or use a VCF.")
             sys.stderr.write(f"ERROR. Chromosome {chrom}, position {position}: {e}. Skipping over...\n")
     return [r for r in regions if r["is_valid"] != "no"]
 

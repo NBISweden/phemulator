@@ -90,22 +90,17 @@ def read_background_variants(bgen_path, n_variants, chromosomes, rng, min_maf=0.
     """About ``n_variants`` random variants (MAF >= ``min_maf``) from ``chromosomes``
     ("all" = every chromosome in the BGEN index that can be read as diploid) as a variants x
     individuals matrix of 0/1/2, oriented as phemulator orients genotypes."""
-    import sqlite3
-
-    from pybgen import PyBGEN
-
+    from .genotypes import chromosome_counts, open_genotypes
     from .simulate import fix_gt
 
-    con = sqlite3.connect(f"file:{bgen_path}.bgi?mode=ro", uri=True)
-    counts = dict(con.execute("SELECT chromosome, COUNT(*) FROM Variant GROUP BY chromosome"))
-    con.close()
+    counts = chromosome_counts(bgen_path)
     wanted = list(counts) if chromosomes in ("", "all") else [c.strip() for c in chromosomes.split(",")]
     unknown = [c for c in wanted if c not in counts]
     if unknown:
         raise ValueError(f"chromosome(s) {', '.join(unknown)} not in the BGEN index")
     q = min(1.0, 1.15 * n_variants / sum(counts[c] for c in wanted))
     rows = []
-    with PyBGEN(bgen_path) as bgen:
+    with open_genotypes(bgen_path) as bgen:
         for chrom in wanted:
             try:
                 for _, gt in bgen.iter_variants_in_region(chrom, 0, 10 ** 10):

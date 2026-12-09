@@ -12,6 +12,7 @@ import pandas as pd
 
 from . import __version__
 from .bed import read_bed_file
+from .genotypes import open_genotypes
 from .kinship import KinshipSampler, VariantBackground, read_background_variants, read_kinship
 from .settings import Settings
 from .simulate import load_base_phenotype, select_variants, simulate_phenotype, validate_regions
@@ -136,7 +137,6 @@ def write_pheno(path, phenos, binary):
 
 def run(S):
     """Run the simulation for settings ``S``; returns (json_path, csv_path)."""
-    from pybgen import PyBGEN  # imported lazily so --help works without pybgen
 
     rng = np.random.default_rng(S.seed)
     os.makedirs(S.out, exist_ok=True)
@@ -146,7 +146,7 @@ def run(S):
 
     regions = read_bed_file(S.bed_regions_path, S.my_chr)
     print(f"Read {len(regions)} region(s) from {S.bed_regions_path}.")
-    with PyBGEN(S.bgen_file_path) as bgen:
+    with open_genotypes(S.bgen_file_path) as bgen:
         t = time.time()
         valid = validate_regions(bgen, regions, S)
         print(f"Validated regions in {time.time() - t:.2f}s; {len(valid)} match the criteria.")
@@ -240,6 +240,9 @@ def main(argv=None):
     if argv and argv[0] == "score":           # `phemulator score ...`: score results against the truth
         from .score import main as score_main
         return score_main(argv[1:])
+    if argv and argv[0] == "index":           # `phemulator index FILE.bgen ...`: write the .bgi index
+        from .bgen_index import main as index_main
+        return index_main(argv[1:])
     if argv and argv[0] == "simulate":        # explicit name for the default command
         argv = argv[1:]
     parser = build_parser()

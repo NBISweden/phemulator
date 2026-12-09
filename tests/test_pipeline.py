@@ -439,3 +439,59 @@ def test_dominant_and_recessive_coding_change_the_genetic_value(settings):
     settings.common_coding = "codominant"
     with pytest.raises(ValueError, match="common_coding"):
         run(settings)
+
+
+def _write_vcf_from_bgen(settings, path, gz=False):
+    import gzip
+
+    from pybgen import PyBGEN
+    opener = gzip.open if gz else open
+    with PyBGEN(settings.bgen_file_path) as bgen, opener(path, "wt") as fh:
+        fh.write("##fileformat=VCFv4.2\n")
+        fh.write("\t".join(["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT"]
+                           + list(bgen.samples)) + "\n")
+        code = ["0|0", "0|1", "1|1"]
+        for info, d in bgen.iter_variants():
+            cells = [".|." if np.isnan(x) else code[int(round(x))] for x in d]
+            fh.write("\t".join([str(info.chrom), str(info.pos), info.name, "A", "G", ".", ".", ".", "GT"]
+                               + cells) + "\n")
+
+
+@pytest.mark.parametrize("gz", [False, True])
+def test_vcf_input_gives_the_same_phenotypes_as_bgen(settings, tmp_path, gz):
+    settings.num_sim, settings.h2 = 4, 0.2
+    ref_json, ref_csv = run(settings)
+    vcf = str(tmp_path / ("toy.vcf.gz" if gz else "toy.vcf"))
+    _write_vcf_from_bgen(settings, vcf, gz)
+    settings.bgen_file_path, settings.out = vcf, settings.out + "_vcf"
+    vcf_json, vcf_csv = run(settings)
+    assert _effects(ref_json) == _effects(vcf_json)
+    pd.testing.assert_frame_equal(pd.read_csv(ref_csv), pd.read_csv(vcf_csv))
+
+
+def test_vcf_reader_skips_what_it_cannot_use(tmp_path):
+    from phemulator.genotypes import VcfGenotypes
+    path = tmp_path / "x.vcf"
+    path.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ta\tb\n"
+                    "1\t10\trs1\tA\tG\t.\t.\t.\tGT\t0/1\t1/1\n"
+                    "1\t20\trs2\tA\tG,T\t.\t.\t.\tGT\t0/1\t1/1\n"      # multi-allelic
+                    "1\t30\t.\tA\tG\t.\t.\t.\tGT:DP\t0|0:5\t./.:3\n"
+                    "1\t40\trs4\tA\tG\t.\t.\t.\tGT\t1\t0\n")             # haploid
+    with VcfGenotypes(str(path)) as g:
+        assert g.samples == ["a", "b"] and g.skipped == 2
+        (info, d), = g.get_variant("rs1")
+        assert list(d) == [1.0, 2.0] and info.pos == 10
+        (_, d3), = g.get_variant("1_30")
+        assert d3[0] == 0 and np.isnan(d3[1])
+        assert [i.name for i, _ in g.iter_variants_in_region("1", 25, 35)] == ["1_30"]
+
+
+def test_phemulator_index_subcommand_writes_a_usable_index(settings, tmp_path):
+    import shutil
+
+    from phemulator.cli import main
+    shutil.copy(settings.bgen_file_path, tmp_path / "copy.bgen")
+    main(["index", str(tmp_path / "copy.bgen")])
+    assert (tmp_path / "copy.bgen.bgi").exists()
+    settings.bgen_file_path, settings.out = str(tmp_path / "copy.bgen"), settings.out + "_i"
+    run(settings)

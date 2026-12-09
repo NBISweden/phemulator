@@ -234,7 +234,7 @@ tabix -h $URL 22:20000000-24000000 | bgzip > chr22_20-24Mb.vcf.gz
 plink2 --vcf chr22_20-24Mb.vcf.gz --snps-only just-acgt --max-alleles 2 --mac 5 \
        --set-all-var-ids '@:#:$r:$a' --make-pgen erase-phase --out chr22_unphased
 plink2 --pfile chr22_unphased --maj-ref force --export bgen-1.2 bits=8 --out chr22
-cd ../.. && python workflows/bgen_index.py data/1000g/chr22.bgen      # writes chr22.bgen.bgi (no bgenix needed)
+cd ../.. && phemulator index data/1000g/chr22.bgen      # writes chr22.bgen.bgi (no bgenix needed)
 python workflows/validate_simulator.py --bgen data/1000g/chr22.bgen --chr 22 --window-mb 0.1 \
        --outdir workflows/results/1000g_chr22
 python workflows/compare_tools.py --bgen data/1000g/chr22.bgen --chr 22 --n-sim 100 --window-mb 0.1 \
