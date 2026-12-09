@@ -144,19 +144,22 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, **c
     row["power_region_bonferroni"] = float(np.mean(
         [real_reg.at[w, k] < alpha / n_reg for k, w in enumerate(causal_region)]))
     if level == "variant":
-        hits, region_hits, fdps = [], [], []
+        hits, region_hits, fdps, n_missing = [], [], [], 0
         for (tab, rmin), s in zip(real, sims):
             m = tab["p"].notna().sum()
             thr = alpha / m
             p = tab.set_index("id")["p"]
-            hits.extend(bool(p.get(c, 1.0) < thr) for c in s["causal"])
+            present = [c for c in s["causal"] if c in p.index]      # masked variants cannot be tested
+            n_missing += len(s["causal"]) - len(present)
+            hits.extend(bool(p[c] < thr) for c in present)
             reg = region_of_variants(tab, regions)
             in_region = (reg == s["region"]).to_numpy()
             region_hits.append(bool(tab.loc[in_region, "p"].min() < thr) if in_region.any() else False)
             sig = (tab["p"] < thr).to_numpy()
             fdps.append(float((sig & ~in_region).sum() / sig.sum()) if sig.any() else np.nan)
         row["n_variants_tested"] = int(real[0][0]["p"].notna().sum())
-        row["power_variant"] = float(np.mean(hits))
+        row["n_causal_not_tested"] = n_missing
+        row["power_variant"] = float(np.mean(hits)) if hits else np.nan
         row["power_region_variant_bonferroni"] = float(np.mean(region_hits))
         row["false_discovery_proportion"] = float(np.nanmean(fdps)) if not np.all(np.isnan(fdps)) else np.nan
     if null:

@@ -120,3 +120,36 @@ def test_explicit_simulate_subcommand_is_the_default(toy, tmp_path):
     main(["simulate", "--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"],
           "--my_chr", "all", "--seed", "2", "--out", str(tmp_path / "o")])
     assert list((tmp_path / "o").glob("*.json"))
+
+
+def test_masked_causal_variants_are_reported_and_region_power_uses_neighbours(run_dir, settings):
+    json_path, tmp = run_dir
+    truth = read_truth(json_path)
+    regions = read_regions(truth["settings"]["bed_regions_path"])
+    variants = _variants(settings.bgen_file_path)
+    tab = pd.DataFrame(variants, columns=["name", "chrom", "pos"])
+    tab["region"] = region_of_variants(tab, regions)
+    for s in truth["sims"]:
+        neighbour = next(n for n, r in zip(tab["name"], tab["region"])
+                         if r == s["region"] and n not in s["causal"])
+        keep = [v for v in variants if v[0] not in s["causal"]]            # causal variants masked
+        _write_plink2(tmp / f"{s['phenotype']}.glm.linear", keep, {neighbour})
+    r = score(truth, str(tmp / "{phenotype}.glm.linear"), "plink2").iloc[0]
+    assert r.n_causal_not_tested == sum(len(s["causal"]) for s in truth["sims"])
+    assert np.isnan(r.power_variant)
+    assert r.power_region_variant_bonferroni == 1.0          # found through a variant in the region
+
+
+def test_schema_version_and_causal_variant_list(settings):
+    import json
+    settings.mask_causal, settings.num_sim = True, 3
+    json_path, _ = run(settings)
+    data = json.load(open(json_path))
+    assert data["schema_version"] == 2
+    listed = open(json_path.replace(".json", ".causal_variants.txt")).read().split()
+    expected = sorted({v["variant_name"] for s in data["simulations"] for v in s["variants"]})
+    assert listed == expected
+    settings.mask_causal, settings.out = False, settings.out + "_n"
+    json2, _ = run(settings)
+    import os
+    assert not os.path.exists(json2.replace(".json", ".causal_variants.txt"))

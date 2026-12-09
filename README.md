@@ -138,6 +138,7 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--phenotype_file`, `--pheno_column`, `--pheno_iid_column` | none, none, `IID` | Spike-in mode: add the introduced genetic value to a **real phenotype** (CSV/TSV) instead of to simulated noise, so the real covariate effects, relatedness and population structure are kept. With `--h2` the result is `sqrt(1-h2) z(real) + sqrt(h2) z(genetic)` (the introduced part explains `h2` of the variance; `eff_scaled` is in standard deviations of the result); without it the raw effects are added in the units of the phenotype. Individuals without a value get `NA`. Not combined with `--prevalence`. Analyse the output with the same covariates and model as the real phenotype. |
 | `--kinship_file`, `--h2_background` | none, 0 | Relatedness. `--kinship_file` is a kinship / genomic relationship matrix (PLINK 2 `--make-rel` output with its `.rel.id`, or a square CSV/TSV with the individual ids as header and first column; ids must match the BGEN samples). `--h2_background` is the share of the variance explained by a polygenic background `u ~ N(0, K)`, shared among relatives as K says. Needs `--h2`; the variance splits into `h2` (causal), `h2_background` and `1 - h2 - h2_background` (noise). With `--n_null` the null phenotypes are then drawn from background and noise only, because permuting would destroy the relatedness. Not combined with `--phenotype_file` (a real phenotype already carries its relatedness). The dense matrix limits this to a few thousand individuals. |
 | `--background_variants`, `--background_chr` | 0, `all` | Alternative to `--kinship_file`: build the background (share `--h2_background`) from this many random variants (MAF >= 0.01) of the listed chromosomes, with normal effects on standardised genotypes. Relatives share it through their genotypes, so no matrix is needed. Chromosomes that cannot be read as diploid are skipped. |
+| `--mask_causal` | off | Also write `<name>.causal_variants.txt` (one variant id per line, ready for `plink2 --exclude`). Analyse without the causal variants and they must be found through LD; `phemulator score` then reports `n_causal_not_tested` and scores the causal region instead of the variant. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
 | `--out` | `./out` | Output directory (created if missing). |
 | `--version` | | Print the version. |
@@ -200,7 +201,7 @@ run(Settings(bgen_file_path="my_data.bgen", my_chr="all", h2=0.3, seed=1))
 
 Three files are written to `--out`:
 
-- `<name>.json`: valid JSON with the tool version, all settings (including the seed), and for each simulation the region, the causal variants (position, type, MAF, effect and, with `--h2`, scaled effect) and the phenotype mean and standard deviation.
+- `<name>.json`: valid JSON with `schema_version` (2), the tool version, all settings (including the seed), and for each simulation the region, the causal variants (position, type, MAF, effect and, with `--h2`, scaled effect) and the phenotype mean and standard deviation.
 - `phenotypes_<name>.csv`: `IID` plus one column `y_<i>` per simulation. Binary traits are coded 0/1.
 - `<name>.pheno`: the same phenotypes as a tab-separated PLINK2 phenotype file (`#IID` header). Binary traits are coded 1 = control, 2 = case.
 

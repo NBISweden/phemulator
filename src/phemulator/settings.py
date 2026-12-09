@@ -43,6 +43,9 @@ class Settings:
             (comma-separated, default ``all`` = every chromosome that can be read as diploid), with
             normal effects on the standardised genotypes. Relatives share it through their genotypes;
             no matrix is needed. Also needs ``h2_background``.
+        mask_causal: Also write ``<name>.causal_variants.txt`` (one variant id per line, ready for
+            ``plink2 --exclude``) so that downstream analyses can run without the causal variants and
+            must find them through LD.
         out: Output directory.
         seed: Random seed (None = nondeterministic).
         h2: Target variance explained by the causal variants (0 < h2 < 1). If set, the
@@ -75,6 +78,7 @@ class Settings:
     phenotype_file: str = ""
     pheno_column: str = ""
     pheno_iid_column: str = "IID"
+    mask_causal: bool = False
     out: str = "./out"
     seed: Optional[int] = None
     h2: Optional[float] = None

@@ -16,6 +16,8 @@ from .kinship import KinshipSampler, VariantBackground, read_background_variants
 from .settings import Settings
 from .simulate import load_base_phenotype, select_variants, simulate_phenotype, validate_regions
 
+SCHEMA_VERSION = 2  # 1: files written before this key existed; 2: adds schema_version
+
 
 def build_parser():
     d = Settings()
@@ -67,6 +69,9 @@ def build_parser():
     p.add_argument("--h2_background", type=float, default=d.h2_background,
                    help="Share of the variance explained by the kinship background (needs --h2 and "
                         "--kinship_file; h2 + h2_background < 1).")
+    p.add_argument("--mask_causal", action="store_true", default=d.mask_causal,
+                   help="Also write <name>.causal_variants.txt (variant ids, one per line, for "
+                        "`plink2 --exclude`) to analyse without the causal variants.")
     p.add_argument("--out", default=d.out, help="Output directory (created if missing).")
     p.add_argument("--seed", type=int, default=d.seed, help="Random seed for reproducibility.")
     p.add_argument("--h2", type=float, default=d.h2,
@@ -187,12 +192,18 @@ def run(S):
     json_path = os.path.join(S.out, S.name + ".json")
     csv_path = os.path.join(S.out, "phenotypes_" + S.name + ".csv")
     with open(json_path, "w") as fh:
-        json.dump({"phemulator_version": __version__, "settings": S.to_dict(), "simulations": sims},
-                  fh, indent=2)
+        json.dump({"schema_version": SCHEMA_VERSION, "phemulator_version": __version__,
+                   "settings": S.to_dict(), "simulations": sims}, fh, indent=2)
     phenos.to_csv(csv_path, index=False)
     pheno_path = os.path.join(S.out, S.name + ".pheno")
     write_pheno(pheno_path, phenos, binary=S.prevalence is not None)
     print(f"Wrote {json_path}, {csv_path} and {pheno_path}")
+    if S.mask_causal:
+        causal = sorted({v["variant_name"] for sim in sims for v in sim["variants"]})
+        mask_path = os.path.join(S.out, S.name + ".causal_variants.txt")
+        with open(mask_path, "w") as fh:
+            fh.writelines(f"{c}\n" for c in causal)
+        print(f"Wrote {len(causal)} causal variant ids to {mask_path}")
     if S.n_null > 0:
         if background is not None:     # same relatedness, no causal variants (permuting would destroy it)
             nulls = {}
