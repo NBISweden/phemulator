@@ -135,6 +135,29 @@ pipeline covers PLINK 2 and quantitative traits only; rvtests and binary traits 
 `compare_tools.py` and `phemulator score` on files you produce yourself. A run with 20 phenotypes per
 scenario takes under a minute.
 
+## Untyped causal variants (`--mask_causal`)
+
+Red deer chromosome 1, 100 phenotypes, two rare causal variants, h2 = 0.02, windows of 1 Mb. The same
+phenotypes were scanned with PLINK 2 on all variants and without the causal variants (`--exclude` the file
+`--mask_causal` writes), and scored with `phemulator score` (one seed, one run):
+
+```bash
+phemulator ... --num_rare 2 --num_common 0 --h2 0.02 --num_sim 100 --n_null 100 --mask_causal --name m --out out/
+plink2 --vcf cohort.vcf.gz --exclude out/m.causal_variants.txt --pheno out/m.pheno --glm allow-no-covars --out masked
+phemulator score --truth out/m.json --results "masked.{phenotype}.glm.linear" --null "maskedn.n_{index}.glm.linear"
+```
+
+
+| Scan | causal variants tested | window power, calibrated | window power, Bonferroni | false-discovery proportion |
+|---|---|---|---|---|
+| all variants | yes | 1.00 | 1.00 | 0.32 |
+| causal variants excluded | no (200 of 200 masked) | 0.13 | 0.14 | 0.87 |
+
+With the causal variants removed the signal can only be found through LD, and for rare variants on an SNP
+array that is rarely possible: the window is found in 13% of the phenotypes against 100% with the causal
+variants present, and most significant variants are elsewhere. This is the kind of question `--mask_causal`
+is for (does the array tag the rare variants a sequencing study would find?).
+
 ## Effects of mixed sign (`--rare_protective_fraction`)
 
 Red deer chromosome 1, 300 phenotypes, three rare causal variants per window, h2 = 0.02, each effect

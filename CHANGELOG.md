@@ -1,0 +1,24 @@
+# Changelog
+
+## Unreleased (towards 2.0.0)
+
+Added
+- `phemulator score`: score PLINK 2, rvtests or generic association results against the truth JSON (power,
+  false-discovery proportion, permutation-calibrated power at the same unit and family-wise error rate,
+  type I error). `--n_null` writes null phenotypes for it.
+- Effects of mixed sign: `--rare_protective_fraction`, `--common_protective_fraction` (also in the explorer).
+- Spike-in: `--phenotype_file`, `--pheno_column` introduce the genetic value into a real phenotype.
+- Relatedness: `--h2_background` with `--kinship_file` or `--background_variants`; null phenotypes follow
+  the background model.
+- Binary traits: `--penetrance`/`--phenocopy` (Mendelian), `--n_cases`/`--n_controls` (ascertainment),
+  realised penetrance and carrier odds ratio in the JSON for every binary trait.
+- `--rare_coding`, `--common_coding` (additive, dominant, recessive); `--alpha` (frequency-dependent effects).
+- `--mask_causal`: write an exclude list of the causal variants.
+- VCF input; `phemulator index` builds a BGEN `.bgi` index (replaces `workflows/bgen_index.py`).
+- `schema_version` in the JSON (2).
+- Validation workflows (synthetic cohort, red deer, 1000 Genomes, penetrance, PLINK 2 and rvtests comparison,
+  kinship) and a Snakemake benchmark pipeline (`workflows/pipeline/`).
+
+Changed
+- Python 3.10 or later is required.
+- `phemulator simulate` is an explicit name for the default command.
