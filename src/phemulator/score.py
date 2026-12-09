@@ -212,7 +212,7 @@ def main(argv=None):
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         table.to_csv(a.out, sep="\t", index=False)
-    return table
+    return 0
 
 
 if __name__ == "__main__":

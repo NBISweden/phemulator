@@ -1,0 +1,85 @@
+# Benchmark pipeline: simulate (with null phenotypes) -> PLINK 2 single-variant scan -> phemulator score.
+#
+#   snakemake -s workflows/pipeline/Snakefile -c 4
+#
+# Add or change scenarios in config.yaml. The report is <outdir>/report.tsv, one row per scenario.
+import os
+
+configfile: os.path.join(workflow.basedir, "config.yaml")
+
+OUT = config["outdir"]
+SCEN = list(config["scenarios"])
+N_SIM, N_NULL = int(config["n_sim"]), int(config["n_null"])
+
+
+def flags(scenario):
+    spec = config["scenarios"][scenario]
+    return " ".join(f"--{k} {v}" for k, v in spec.items())
+
+
+rule all:
+    input: f"{OUT}/report.tsv"
+
+
+rule simulate:
+    output:
+        json=f"{OUT}/{{scen}}/{{scen}}.json",
+        pheno=f"{OUT}/{{scen}}/{{scen}}.pheno",
+        null=f"{OUT}/{{scen}}/{{scen}}.null.pheno",
+    params:
+        flags=lambda w: flags(w.scen),
+        seed=lambda w: int(config["seed"]) + SCEN.index(w.scen),
+        outdir=lambda w: f"{OUT}/{w.scen}",
+    shell:
+        "{config[phemulator]} --bgen_file_path {config[bgen]} --bed_regions_path {config[regions]} "
+        "--my_chr {config[chr]} --num_sim {N_SIM} --n_null {N_NULL} --seed {params.seed} "
+        "--name {wildcards.scen} --out {params.outdir} {params.flags}"
+
+
+rule scan:
+    input: pheno=f"{OUT}/{{scen}}/{{scen}}.pheno"
+    output: touch(f"{OUT}/{{scen}}/assoc/.real.done")
+    params: prefix=lambda w: f"{OUT}/{w.scen}/assoc/real"
+    shell:
+        "mkdir -p $(dirname {params.prefix}) && {config[plink2]} {config[plink_input]} "
+        "--pheno {input.pheno} --glm allow-no-covars --out {params.prefix}"
+
+
+rule scan_null:
+    input: pheno=f"{OUT}/{{scen}}/{{scen}}.null.pheno"
+    output: touch(f"{OUT}/{{scen}}/assoc/.null.done")
+    params: prefix=lambda w: f"{OUT}/{w.scen}/assoc/null"
+    shell:
+        "mkdir -p $(dirname {params.prefix}) && {config[plink2]} {config[plink_input]} "
+        "--pheno {input.pheno} --glm allow-no-covars --out {params.prefix}"
+
+
+rule score:
+    input:
+        json=f"{OUT}/{{scen}}/{{scen}}.json",
+        real=f"{OUT}/{{scen}}/assoc/.real.done",
+        null=f"{OUT}/{{scen}}/assoc/.null.done",
+    output: f"{OUT}/{{scen}}/score.tsv"
+    params: assoc=lambda w: f"{OUT}/{w.scen}/assoc"
+    shell:
+        "{config[phemulator]} score --truth {input.json} --regions {config[regions]} "
+        "--results '{params.assoc}/real.{{phenotype}}.glm.linear' "
+        "--null '{params.assoc}/null.n_{{index}}.glm.linear' --format plink2 --out {output}"
+
+
+rule report:
+    input: expand(f"{OUT}/{{scen}}/score.tsv", scen=SCEN)
+    output: f"{OUT}/report.tsv"
+    run:
+        import csv
+        rows, header = [], None
+        for scen, path in zip(SCEN, input):
+            with open(path) as fh:
+                reader = csv.DictReader(fh, delimiter="\t")
+                for r in reader:
+                    rows.append({"scenario": scen, **r})
+                    header = header or ["scenario"] + reader.fieldnames
+        with open(output[0], "w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=header, delimiter="\t", extrasaction="ignore")
+            w.writeheader()
+            w.writerows(rows)

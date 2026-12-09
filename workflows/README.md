@@ -115,6 +115,26 @@ gap is real but about half the size the Bonferroni columns suggest. At h2 >= 0.0
 indistinguishable under calibration. Association with non-causal windows (`assoc_noncausal_*` in the
 tsv, 9-15%) reflects long-range LD in this wild population, not miscalibration.
 
+## Scenario pack and Snakemake pipeline
+
+`pipeline/Snakefile` runs the whole loop for a pack of scenarios: `phemulator` (with null phenotypes) ->
+PLINK 2 single-variant scan on the real and the null phenotypes -> `phemulator score` -> one table,
+`report.tsv`. The scenarios, the inputs and the number of phenotypes are in `pipeline/config.yaml`: every
+key of a scenario is a phemulator option, so a new scenario is one line.
+
+```bash
+# from the repository root; needs snakemake, plink2 and phemulator on PATH
+snakemake -s workflows/pipeline/Snakefile -c 4 --config n_sim=50 n_null=50
+```
+
+The default pack (red deer chromosome 1, 1 Mb windows) has four quantitative scenarios: two rare variants,
+three rare variants of mixed sign, one rare and two common variants, and frequency-dependent effects. The
+PLINK 2 input (`plink_input`) must have the same variant ids and positions as the BGEN; the VCF written by
+`compare_tools.py` does. The report has one row per scenario with the columns of `phemulator score`. The
+pipeline covers PLINK 2 and quantitative traits only; rvtests and binary traits are handled by
+`compare_tools.py` and `phemulator score` on files you produce yourself. A run with 20 phenotypes per
+scenario takes under a minute.
+
 ## Effects of mixed sign (`--rare_protective_fraction`)
 
 Red deer chromosome 1, 300 phenotypes, three rare causal variants per window, h2 = 0.02, each effect

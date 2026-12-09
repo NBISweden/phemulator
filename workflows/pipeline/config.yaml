@@ -1,0 +1,23 @@
+# Scenario pack and inputs for the Snakemake benchmark (run from the repository root):
+#   snakemake -s workflows/pipeline/Snakefile -c 4
+# Override anything on the command line, e.g.  --config n_sim=20 outdir=/tmp/bench
+bgen: data/Rum_recoded_repos.bgen
+regions: workflows/results/tool_comparison/windows.bed     # BED regions used for simulation and scoring
+# Input of the association tool: any PLINK 2 genotype option, with variant ids and positions that match
+# the BGEN (the VCF is written by workflows/compare_tools.py)
+plink_input: "--vcf workflows/results/tool_comparison/raw/cohort.vcf.gz"
+chr: "1"
+n_sim: 50
+n_null: 50
+seed: 1
+outdir: workflows/results/pipeline
+phemulator: phemulator
+plink2: plink2
+
+# Every key of a scenario is a phemulator option (see `phemulator --help`). Quantitative traits only:
+# the pipeline reads PLINK 2 `.glm.linear` files.
+scenarios:
+  rare_only_h2_0.02: {num_rare: 2, num_common: 0, h2: 0.02}
+  rare_mixed_signs_h2_0.02: {num_rare: 3, num_common: 0, h2: 0.02, rare_protective_fraction: 0.5}
+  mixed_h2_0.05: {num_rare: 1, num_common: 2, h2: 0.05}
+  rare_frequency_dependent_h2_0.02: {num_rare: 2, num_common: 0, h2: 0.02, alpha: -1}
