@@ -220,3 +220,150 @@ def test_cli_accepts_alpha(toy, tmp_path):
           "--alpha", "-1", "--seed", "3", "--out", str(tmp_path / "o")])
     out = next((tmp_path / "o").glob("*.json"))
     assert json.load(open(out))["settings"]["alpha"] == -1.0
+
+
+def _effects(json_path):
+    return [v for s in _read(json_path)["simulations"] for v in s["variants"]]
+
+
+def test_protective_fraction_zero_changes_nothing(settings):
+    """Switching the option off must not consume random numbers: same seed, same output."""
+    settings.num_sim = 3
+    a, _ = run(settings)
+    settings.out += "_b"
+    settings.rare_protective_fraction = settings.common_protective_fraction = 0.0
+    b, _ = run(settings)
+    assert _effects(a) == _effects(b)
+    assert "protective" not in _effects(a)[0]
+
+
+def test_protective_fraction_one_reverses_every_effect(settings):
+    settings.num_sim, settings.num_rare, settings.num_common = 4, 2, 1
+    settings.rare_protective_fraction = settings.common_protective_fraction = 1.0
+    eff = _effects(run(settings)[0])
+    assert eff and all(v["protective"] and v["eff"] < 0 for v in eff)  # default means are positive
+
+
+def test_protective_fraction_gives_mixed_signs_and_is_recorded(settings):
+    settings.num_sim, settings.num_rare, settings.num_common = 30, 2, 0
+    settings.rare_protective_fraction = 0.5
+    eff = _effects(run(settings)[0])
+    prot = np.array([v["protective"] for v in eff])
+    assert 0.25 < prot.mean() < 0.75
+    assert all((v["eff"] < 0) == v["protective"] for v in eff)
+
+
+def test_protective_fraction_must_be_a_probability(settings):
+    settings.rare_protective_fraction = 1.5
+    with pytest.raises(ValueError, match="rare_protective_fraction"):
+        run(settings)
+
+
+def test_cli_accepts_protective_fractions(toy, tmp_path):
+    main(["--bgen_file_path", toy["bgen"], "--bed_regions_path", toy["bed"], "--my_chr", "all",
+          "--rare_protective_fraction", "0.3", "--common_protective_fraction", "0.1", "--seed", "3",
+          "--out", str(tmp_path / "o")])
+    cfg = json.load(open(next((tmp_path / "o").glob("*.json"))))["settings"]
+    assert cfg["rare_protective_fraction"] == 0.3 and cfg["common_protective_fraction"] == 0.1
+
+
+def test_null_phenotypes_are_permutations_and_do_not_change_the_simulation(settings):
+    settings.num_sim = 3
+    a_json, a_csv = run(settings)
+    settings.out += "_n"
+    settings.n_null = 5
+    b_json, b_csv = run(settings)
+    assert _effects(a_json) == _effects(b_json)                  # same seed, same truth
+    pd.testing.assert_frame_equal(pd.read_csv(a_csv), pd.read_csv(b_csv))
+    null = pd.read_csv(b_csv.replace(".csv", ".null.csv"))
+    real = pd.read_csv(b_csv)
+    assert list(null.columns) == ["IID"] + [f"n_{i}" for i in range(1, 6)]
+    for i in range(1, 6):                                         # n_i permutes y_((i-1) % 3 + 1)
+        src = real[f"y_{(i - 1) % 3 + 1}"]
+        assert sorted(null[f"n_{i}"]) == pytest.approx(sorted(src)) and not (null[f"n_{i}"] == src).all()
+    pheno = pd.read_csv(b_json.replace(".json", ".null.pheno"), sep="\t")
+    assert list(pheno.columns)[0] == "#IID" and pheno.shape[1] == 6
+
+
+def _base_file(tmp_path, samples, structure=True, seed=0):
+    rng = np.random.default_rng(seed)
+    cov = rng.normal(size=len(samples))
+    y = 3.0 + 2.0 * cov + rng.normal(size=len(samples)) if structure else rng.normal(size=len(samples))
+    path = tmp_path / "real.csv"
+    pd.DataFrame({"IID": samples, "protein": y, "cov": cov}).to_csv(path, index=False)
+    return str(path), y
+
+
+def _samples(settings):
+    from pybgen import PyBGEN
+    with PyBGEN(settings.bgen_file_path) as bgen:
+        return list(bgen.samples)
+
+
+def test_spike_in_with_h2_plants_the_requested_share_on_the_real_phenotype(settings, tmp_path):
+    path, real = _base_file(tmp_path, _samples(settings))
+    settings.phenotype_file, settings.pheno_column = path, "protein"
+    settings.h2, settings.num_sim = 0.3, 10
+    json_path, csv_path = run(settings)
+    y = pd.read_csv(csv_path).drop(columns="IID").to_numpy()
+    sims = _read(json_path)["simulations"]
+    z = (real - real.mean()) / real.std()
+    shares = np.array([s["planted_fraction"] for s in sims])
+    # planted share of the variance; with 50 individuals the chance correlation between the real
+    # phenotype and the genetic value moves single replicates by a few percent
+    assert abs(shares.mean() - 0.3) < 0.03 and np.all(np.abs(shares - 0.3) < 0.1)
+    # the real phenotype (with its structure) is the rest: y ~ sqrt(1-h2) z + planted
+    for k in range(y.shape[1]):
+        assert np.corrcoef(y[:, k], z)[0, 1] == pytest.approx(np.sqrt(0.7), abs=0.12)
+    # effects reported in sd of the final phenotype reproduce the planted part exactly
+    from pybgen import PyBGEN
+    with PyBGEN(settings.bgen_file_path) as bgen:
+        g = np.zeros(len(real))
+        for v in sims[0]["variants"]:
+            g += v["eff_scaled"] * fix_gt(bgen.get_variant(v["variant_name"])[0][1])
+    planted_expected = g - g.mean()
+    resid = y[:, 0] - np.sqrt(0.7) * z
+    assert np.allclose(resid, planted_expected, atol=1e-8)
+
+
+def test_spike_in_without_h2_adds_raw_effects_in_the_phenotype_units(settings, tmp_path):
+    path, real = _base_file(tmp_path, _samples(settings), structure=False)
+    settings.phenotype_file, settings.pheno_column = path, "protein"
+    settings.num_sim = 2
+    json_path, csv_path = run(settings)
+    y = pd.read_csv(csv_path)["y_1"].to_numpy()
+    from pybgen import PyBGEN
+    with PyBGEN(settings.bgen_file_path) as bgen:
+        g = np.zeros(len(real))
+        for v in _read(json_path)["simulations"][0]["variants"]:
+            g += v["eff"] * fix_gt(bgen.get_variant(v["variant_name"])[0][1])
+    assert np.allclose(y - real, g - g.mean(), atol=1e-8)
+
+
+def test_spike_in_keeps_missing_phenotypes_as_na(settings, tmp_path):
+    samples = _samples(settings)
+    path, _ = _base_file(tmp_path, samples)
+    t = pd.read_csv(path)
+    t.loc[:4, "protein"] = np.nan
+    t.to_csv(path, index=False)
+    settings.phenotype_file, settings.pheno_column, settings.h2 = path, "protein", 0.2
+    json_path, csv_path = run(settings)
+    y = pd.read_csv(csv_path)["y_1"]
+    assert y.iloc[:5].isna().all() and y.iloc[5:].notna().all()
+    assert "NA" in open(json_path.replace(".json", ".pheno")).read()
+
+
+def test_spike_in_errors_are_clear(settings, tmp_path):
+    path, _ = _base_file(tmp_path, _samples(settings))
+    settings.phenotype_file = path
+    with pytest.raises(SystemExit, match="pheno_column"):
+        run(settings)
+    settings.pheno_column = "nope"
+    with pytest.raises(SystemExit, match="column 'nope' not found"):
+        run(settings)
+    settings.pheno_column, settings.pheno_iid_column = "protein", "cov"   # ids that match nothing
+    with pytest.raises(SystemExit, match="none of the"):
+        run(settings)
+    settings.pheno_iid_column, settings.prevalence = "IID", 0.2
+    with pytest.raises(ValueError, match="prevalence"):
+        run(settings)

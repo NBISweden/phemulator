@@ -112,4 +112,19 @@ if (all(vapply(c("shiny", "bslib", "ggplot2", "kableExtra"), requireNamespace, l
   message("Shiny stack not installed: skipped the app-level tests.")
 }
 
+# --- protective fraction: sign reversed with the given probability, per class ----------------------
+pf <- modifyList(p, list(num_rare = 3L, num_common = 2L, N = 200L))
+set.seed(3); s0 <- simulate_once(pf)
+set.seed(3); s1 <- simulate_once(modifyList(pf, list(rare_protective_fraction = 1)))
+expect(all(s1$beta[s1$type == "rare"] < 0) && all(s1$beta[s1$type == "common"] > 0),
+       "protective_fraction = 1 reverses only the chosen class")
+set.seed(3); s2 <- simulate_once(modifyList(pf, list(rare_protective_fraction = 0, common_protective_fraction = 0)))
+expect(identical(s0$beta, s2$beta), "fraction 0 draws nothing: same seed, same effects")
+cfg0 <- jsonlite::fromJSON(config_json(p))
+expect(!any(c("rare_protective_fraction", "common_protective_fraction") %in% names(cfg0)),
+       "protective fractions omitted from the config when 0 (golden config unchanged)")
+cfg1 <- jsonlite::fromJSON(config_json(modifyList(p, list(rare_protective_fraction = 0.25))))
+expect(isTRUE(cfg1$rare_protective_fraction == 0.25) && is.null(cfg1$common_protective_fraction),
+       "protective fraction exported when > 0")
+
 cat(sprintf("All %d R checks passed.\n", n_ok))

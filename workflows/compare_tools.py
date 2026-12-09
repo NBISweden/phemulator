@@ -13,7 +13,14 @@ Per scenario it reports (``results/tool_comparison/tool_comparison.tsv``):
   PLINK 2 locus (smallest p in the causal window), rvtests CMC and SKAT on the causal window
   (Bonferroni over windows);
 * type I error of each method on windows/variants that carry no causal variant, and on
-  phenotypes permuted within replicate.
+  phenotypes permuted within replicate;
+* ``power_cal_*``: power of the three methods **at the same unit (the window) and the same
+  family-wise error rate**, calibrated by permutation: for every method the window statistic is
+  -log10 p (PLINK 2: smallest p among the variants of the window), the threshold is the 95th
+  percentile over the permuted phenotypes of the largest statistic across all windows, and a
+  replicate is a hit when the statistic of the causal window exceeds it. This removes the
+  dependence on Bonferroni conservatism and on the number of tests each method corrects over.
+  The window-by-phenotype P values are saved in ``window_pvalues_<scenario>.tsv.gz``.
 
 Tools are looked up in ``workflows/.env/<tool>/bin`` (see README) or on the PATH.
 
@@ -37,13 +44,18 @@ sys.path.insert(0, os.path.join(HERE, "..", "src"))
 import validate_simulator as vs  # noqa: E402
 
 from phemulator import cli  # noqa: E402
+from phemulator.score import calibrated_power  # noqa: E402,F401  (kept here for the tests and scripts)
 from phemulator.settings import Settings  # noqa: E402
 
-SCENARIOS = {                                  # name: (num_rare, num_common, h2)
+SCENARIOS = {                                  # name: (num_rare, num_common, h2[, extra settings])
     "rare_only_h2_0.01": (2, 0, 0.01),
     "rare_only_h2_0.02": (2, 0, 0.02),
     "mixed_h2_0.05": (1, 2, 0.05),
+    # effects of mixed sign (each rare effect protective with probability 0.5): burden tests lose
+    # power through cancellation, SKAT does not
+    "rare_only_signs_h2_0.02": (3, 0, 0.02, {"rare_protective_fraction": 0.5}),
 }
+DEFAULT_SCENARIOS = ["rare_only_h2_0.01", "rare_only_h2_0.02", "mixed_h2_0.05"]
 
 
 def tool(name, exe=None):
@@ -143,13 +155,15 @@ def main(argv=None):
     print(f"{len(samples)} samples, {m} variants, {len(windows)} windows")
 
     rows = []
-    chosen = args.scenarios.split(",") if args.scenarios else list(SCENARIOS)
-    for si, (scen, (nr, nc, h2)) in enumerate(SCENARIOS.items()):
+    chosen = args.scenarios.split(",") if args.scenarios else DEFAULT_SCENARIOS
+    for si, (scen, spec) in enumerate(SCENARIOS.items()):
+        nr, nc, h2 = spec[:3]
+        extra = spec[3] if len(spec) > 3 else {}
         if scen not in chosen:
             continue
         S = Settings(bgen_file_path=args.bgen, bed_regions_path=bed, my_chr=args.chr, h2=h2,
                      num_rare=nr, num_common=nc, num_sim=args.n_sim, seed=args.seed + si,
-                     out=os.path.join(work, scen), name=scen)
+                     out=os.path.join(work, scen), name=scen, **extra)
         json_path, csv_path = cli.run(S)
         sims = json.load(open(json_path))["simulations"]
         ydf = pd.read_csv(csv_path)
@@ -187,6 +201,29 @@ def main(argv=None):
         with ThreadPoolExecutor(args.jobs) as ex:
             rv = dict(zip(jobs, ex.map(job, jobs)))
 
+        # window-level P values for the permutation-calibrated comparison
+        wmap = pd.Series(win_of)
+        wins = [w[3] for w in windows]
+
+        def win_min(series):
+            return series.groupby(wmap.reindex(series.index)).min().reindex(wins)
+        mats = {"single": {}, "burden": {}, "skat": {}}
+        for kind, src in (("real", "y_{}"), ("null", "n_{}")):
+            for k in range(n):
+                mats["single"][(kind, k)] = win_min(pl[src.format(k + 1)])
+                for key in ("burden", "skat"):
+                    mats[key][(kind, k)] = rv[(kind, k)][key].reindex(wins)
+        causal_win = [sim["region"]["region_name"] for sim in sims]
+        cal = {}
+        for key, d in mats.items():
+            real = pd.DataFrame({k: d[("real", k)] for k in range(n)})
+            nul = pd.DataFrame({k: d[("null", k)] for k in range(n)})
+            cal[key] = calibrated_power(real, nul, causal_win)
+            both = pd.concat([real.add_prefix("real_"), nul.add_prefix("null_")], axis=1)
+            both.index.name = "window"
+            both.to_csv(os.path.join(args.outdir, f"window_pvalues_{key}_{scen}.tsv.gz"),
+                        sep="\t", float_format="%.6g")
+
         hit = {"single": [], "locus": [], "burden": [], "skat": []}
         null = {"single": [], "burden": [], "skat": []}
         ld = {"single": [], "burden": [], "skat": []}      # non-causal windows, real phenotype
@@ -210,6 +247,9 @@ def main(argv=None):
                "concordance_max_dlog10p": round(concord, 4)}
         for key in hit:
             row[f"power_{key}"] = round(float(np.mean(hit[key])), 3)
+        for key, (pw, thr) in cal.items():
+            row[f"power_cal_{key}"] = round(pw, 3)
+            row[f"cal_threshold_{key}"] = round(thr, 2)
         for key in null:
             row[f"typeI_permuted_{key}"] = round(float(np.nanmean(null[key])), 4)
             row[f"assoc_noncausal_{key}"] = round(float(np.nanmean(ld[key])), 4)

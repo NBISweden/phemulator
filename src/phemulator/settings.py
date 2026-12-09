@@ -16,8 +16,21 @@ class Settings:
         num_common / num_rare: Causal variants drawn per simulation.
         rare_eff_mean / rare_eff_std_dev: Effect size distribution, rare variants.
         common_eff_mean / common_eff_std_dev: Effect size distribution, common variants.
+        rare_protective_fraction / common_protective_fraction: Probability that a drawn effect has its
+            sign reversed (protective instead of risk), per class. 0 (default) leaves effects as
+            drawn; 0.5 gives effects of mixed sign, which matters for burden versus SKAT-type tests.
         err_mean / err_sd: Per-individual noise distribution.
         num_sim: Number of simulated phenotypes.
+        n_null: Number of null phenotypes to write in separate files (``*.null.csv`` / ``*.null.pheno``):
+            null phenotype ``n_i`` is a random permutation of simulated phenotype ``y_j`` with
+            ``j = (i - 1) % num_sim + 1``. They give the calibration inputs for ``phemulator score``.
+        phenotype_file / pheno_column / pheno_iid_column: Spike-in mode. A table (CSV/TSV) with a real
+            phenotype: the planted genetic value is added to it instead of to simulated noise, so
+            its covariate effects, relatedness and population structure are kept. With ``h2`` the
+            result is ``sqrt(1 - h2) * z(real) + sqrt(h2) * z(genetic)`` (``z`` = standardised), i.e.
+            the planted part explains ``h2`` of the variance; without ``h2`` the raw effects are
+            added to the real phenotype in its own units. Individuals without a real phenotype get
+            NA. Not combined with ``prevalence``.
         out: Output directory.
         seed: Random seed (None = nondeterministic).
         h2: Target variance explained by the causal variants (0 < h2 < 1). If set, the
@@ -41,9 +54,15 @@ class Settings:
     rare_eff_std_dev: float = 0.3
     common_eff_mean: float = 0.3
     common_eff_std_dev: float = 0.01
+    rare_protective_fraction: float = 0.0
+    common_protective_fraction: float = 0.0
     err_mean: float = 0.05
     err_sd: float = 0.01
     num_sim: int = 1
+    n_null: int = 0
+    phenotype_file: str = ""
+    pheno_column: str = ""
+    pheno_iid_column: str = "IID"
     out: str = "./out"
     seed: Optional[int] = None
     h2: Optional[float] = None

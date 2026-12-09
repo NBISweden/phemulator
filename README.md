@@ -130,13 +130,60 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--common_eff_mean` / `--common_eff_std_dev` | `0.3` / `0.01` | Effect-size distribution of common variants (normal). |
 | `--err_mean` / `--err_sd` | `0.05` / `0.01` | Per-individual noise distribution. Ignored with `--h2`. |
 | `--alpha` | off | Frequency-dependent effects: each drawn effect is multiplied by `(2p(1-p))^(alpha/2)` (`p` = allele frequency). `-1` gives every variant about the same variance, so rarer variants get larger effects. |
+| `--rare_protective_fraction`, `--common_protective_fraction` | 0 | Probability (0-1) that a drawn effect has its sign reversed (protective instead of risk), per class. With 0.5, effects have mixed signs, which burden-type tests handle badly and SKAT-type tests do not. The JSON then has a `protective` flag per causal variant. |
 | `--h2` | off | Target variance explained (0-1). Rescales effects (reported as `eff_scaled`); noise variance becomes `1 - h2`. |
 | `--prevalence` | off | Make the trait binary: the top fraction of individuals by liability are cases. The JSON then lists, per causal variant, the realised penetrance (`penetrance_g0/g1/g2`, with counts `n_g0/g1/g2`) and the carrier odds ratio (`odds_ratio_carrier`); penetrance is implied by the liability model, not set. |
 | `--num_sim` | `1` | Number of simulated phenotypes. |
+| `--n_null` | `0` | Also write this many null phenotypes (permutations of the simulated ones) to `phenotypes_<name>.null.csv` and `<name>.null.pheno`. They are the calibration input for `phemulator score`. |
+| `--phenotype_file`, `--pheno_column`, `--pheno_iid_column` | none, none, `IID` | Spike-in mode: add the planted genetic value to a **real phenotype** (CSV/TSV) instead of to simulated noise, so the real covariate effects, relatedness and population structure are kept. With `--h2` the result is `sqrt(1-h2) z(real) + sqrt(h2) z(genetic)` (the planted part explains `h2` of the variance; `eff_scaled` is in standard deviations of the result); without it the raw effects are added in the units of the phenotype. Individuals without a value get `NA`. Not combined with `--prevalence`. Analyse the output with the same covariates and model as the real phenotype. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
 | `--out` | `./out` | Output directory (created if missing). |
 | `--version` | | Print the version. |
 | `--config` | none | JSON file with any of the settings above (same names). Command-line options override it. The Shiny explorer exports such a file, and the `settings` block of any phemulator output `.json` works too, so a run can be reproduced with `phemulator --config out/<name>.json`. |
+
+## Scoring association results against the truth <a name="scoring"></a>
+
+`phemulator score` closes the benchmarking loop: analyse the simulated phenotypes with any tool, then
+score the results against the planted truth in the JSON.
+
+```bash
+phemulator --bgen_file_path my.bgen --bed_regions_path regions.bed --my_chr all \
+           --h2 0.02 --num_sim 100 --n_null 100 --seed 1 --out sim/
+# ... run PLINK 2 (--glm) or rvtests on sim/<name>.pheno and sim/<name>.null.pheno ...
+phemulator score --truth sim/<name>.json \
+           --results "res/real.{phenotype}.glm.linear" \
+           --null    "res/null.n_{index}.glm.linear" --format plink2 --out score.tsv
+```
+
+`{phenotype}` stands for `y_1`, `y_2`, ... and `{index}` for `1`, `2`, ... in the file names. Formats: `plink2`
+(`.glm.linear` / `.glm.logistic`), `rvtests` (set-based `.assoc`, with the set name equal to the BED region
+name) and a generic `tsv` (`--id-col`, `--p-col`, optionally `--chrom-col`, `--pos-col`). The regions are
+those of the simulation (the BED path stored in the JSON, or `--regions`). The summary contains:
+
+- `power_variant`: the causal variant's own P value passes Bonferroni (variant-level formats);
+- `power_region_variant_bonferroni`: the smallest P in the causal region passes the same threshold;
+- `power_region_bonferroni`: the causal region's statistic passes Bonferroni over the regions (a set-level
+  method such as rvtests burden or SKAT uses its own P value, a variant-level method its smallest P);
+- `false_discovery_proportion`: share of significant variants outside the causal region;
+- with `--null`: `power_calibrated`, the power at the same unit (the region) and the same family-wise error
+  rate for every method (threshold: 95th percentile over null phenotypes of the largest -log10 P across
+  regions), plus `type_I_p005` and `fwer_bonferroni`.
+
+Run on the PLINK 2 results of our red deer comparison it reproduces the published numbers
+(`workflows/README.md`).
+
+### Spike-in on a real phenotype
+
+```bash
+phemulator --bgen_file_path my.bgen --bed_regions_path genes.bed --my_chr all \
+           --phenotype_file proteins.csv --pheno_column IL6 --h2 0.02 --num_sim 50 --seed 1 --out spike/
+```
+
+Each simulated phenotype is the real one with a planted signal, together with the same truth JSON as for
+simulated phenotypes (`planted_fraction` reports the realised share of the variance). This keeps whatever
+makes the real phenotype hard (covariates, relatedness, population structure, non-Gaussian residuals),
+which a purely simulated phenotype cannot. The real signal in the same phenotype is not removed, so the
+planted region may also carry real association.
 
 ## Python API <a name="python-api"></a>
 

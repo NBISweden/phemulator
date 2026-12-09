@@ -13,7 +13,7 @@ import pandas as pd
 from . import __version__
 from .bed import read_bed_file
 from .settings import Settings
-from .simulate import select_variants, simulate_phenotype, validate_regions
+from .simulate import load_base_phenotype, select_variants, simulate_phenotype, validate_regions
 
 
 def build_parser():
@@ -35,9 +35,24 @@ def build_parser():
     p.add_argument("--rare_eff_std_dev", type=float, default=d.rare_eff_std_dev)
     p.add_argument("--common_eff_mean", type=float, default=d.common_eff_mean)
     p.add_argument("--common_eff_std_dev", type=float, default=d.common_eff_std_dev)
+    p.add_argument("--rare_protective_fraction", type=float, default=d.rare_protective_fraction,
+                   help="Probability (0-1) that a rare variant's effect has its sign reversed "
+                        "(protective). Default 0: effects keep the sign they were drawn with.")
+    p.add_argument("--common_protective_fraction", type=float, default=d.common_protective_fraction,
+                   help="Same for common variants.")
     p.add_argument("--err_mean", type=float, default=d.err_mean, help="Mean of per-individual noise.")
     p.add_argument("--err_sd", type=float, default=d.err_sd, help="Std. dev. of per-individual noise.")
     p.add_argument("--num_sim", type=int, default=d.num_sim, help="Number of simulations.")
+    p.add_argument("--n_null", type=int, default=d.n_null,
+                   help="Also write this many null phenotypes (permuted simulated phenotypes) to "
+                        "*.null.csv / *.null.pheno, for calibration with `phemulator score`.")
+    p.add_argument("--phenotype_file", default=d.phenotype_file,
+                   help="Spike-in mode: CSV/TSV with a real phenotype; the planted genetic value is "
+                        "added to it (needs --pheno_column; with --h2 the planted part explains h2 of "
+                        "the variance of the result, otherwise raw effects are added).")
+    p.add_argument("--pheno_column", default=d.pheno_column, help="Column of the real phenotype.")
+    p.add_argument("--pheno_iid_column", default=d.pheno_iid_column,
+                   help="Column with individual ids matching the BGEN samples (default IID).")
     p.add_argument("--out", default=d.out, help="Output directory (created if missing).")
     p.add_argument("--seed", type=int, default=d.seed, help="Random seed for reproducibility.")
     p.add_argument("--h2", type=float, default=d.h2,
@@ -84,7 +99,7 @@ def write_pheno(path, phenos, binary):
     out = phenos.rename(columns={"IID": "#IID"}).copy()
     if binary:
         out.iloc[:, 1:] = out.iloc[:, 1:] + 1
-    out.to_csv(path, sep="\t", index=False)
+    out.to_csv(path, sep="\t", index=False, na_rep="NA")
 
 
 def run(S):
@@ -106,17 +121,28 @@ def run(S):
         if not valid:
             sys.exit("No region satisfies the simulation criteria (num_common/num_rare/threshold).")
         samples = list(bgen.samples)
+        base = None
+        if S.phenotype_file:
+            if not S.pheno_column:
+                sys.exit("--phenotype_file needs --pheno_column")
+            try:
+                base = load_base_phenotype(S.phenotype_file, S.pheno_column, samples, S.pheno_iid_column)
+            except (OSError, ValueError) as exc:
+                sys.exit(f"--phenotype_file: {exc}")
         picks = rng.integers(len(valid), size=S.num_sim)
         ycols = {}
         sims = []
         for i, idx in enumerate(picks, start=1):
             region = valid[idx]
             print(f"Simulation {i} of {S.num_sim}: region {region['region_name']}")
-            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng)
+            res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng), S, rng, base=base)
             ycols[f"y_{i}"] = res["y"]
-            sims.append({"phenotype": f"y_{i}", "region": region,
-                         "variants": res["variants_data"].to_dict(orient="records"),
-                         "y_mean": float(np.mean(res["y"])), "y_sd": float(np.std(res["y"]))})
+            sim = {"phenotype": f"y_{i}", "region": region,
+                   "variants": res["variants_data"].to_dict(orient="records"),
+                   "y_mean": float(np.nanmean(res["y"])), "y_sd": float(np.nanstd(res["y"]))}
+            if "planted_fraction" in res:
+                sim["planted_fraction"] = res["planted_fraction"]
+            sims.append(sim)
 
     phenos = pd.DataFrame({"IID": samples, **ycols})
     json_path = os.path.join(S.out, S.name + ".json")
@@ -128,10 +154,23 @@ def run(S):
     pheno_path = os.path.join(S.out, S.name + ".pheno")
     write_pheno(pheno_path, phenos, binary=S.prevalence is not None)
     print(f"Wrote {json_path}, {csv_path} and {pheno_path}")
+    if S.n_null > 0:
+        nulls = {f"n_{i}": rng.permutation(ycols[f"y_{(i - 1) % S.num_sim + 1}"])
+                 for i in range(1, S.n_null + 1)}
+        null_df = pd.DataFrame({"IID": samples, **nulls})
+        null_df.to_csv(os.path.join(S.out, "phenotypes_" + S.name + ".null.csv"), index=False)
+        write_pheno(os.path.join(S.out, S.name + ".null.pheno"), null_df, binary=S.prevalence is not None)
+        print(f"Wrote {S.n_null} null phenotypes to {S.name}.null.csv / .null.pheno")
     return json_path, csv_path
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "score":           # `phemulator score ...`: score results against the truth
+        from .score import main as score_main
+        return score_main(argv[1:])
+    if argv and argv[0] == "simulate":        # explicit name for the default command
+        argv = argv[1:]
     parser = build_parser()
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--config")
@@ -146,6 +185,8 @@ def main(argv=None):
     if not args.bgen_file_path:
         parser.error("--bgen_file_path is required (on the command line or in --config)")
     del args.config
+    if args.n_null < 0:
+        parser.error("--n_null must be >= 0")
     for label in ("h2", "prevalence"):
         val = getattr(args, label)
         if val is not None and not 0 < val < 1:

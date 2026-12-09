@@ -84,7 +84,8 @@ ui <- page_sidebar(
         layout_columns(
           slider("rare_eff_mean", "Effect mean:", -5, 5, 0.1, d$rare_eff_mean),
           slider("rare_eff_std_dev", "Effect SD:", 0, 3, 0.05, d$rare_eff_std_dev)
-        )
+        ),
+        slider("rare_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$rare_protective_fraction)
       ),
 
       accordion_panel(
@@ -94,7 +95,8 @@ ui <- page_sidebar(
         layout_columns(
           slider("common_eff_mean", "Effect mean:", -5, 5, 0.05, d$common_eff_mean),
           slider("common_eff_std_dev", "Effect SD:", 0, 3, 0.01, d$common_eff_std_dev)
-        )
+        ),
+        slider("common_protective_fraction", "Protective fraction (sign reversed):", 0, 1, 0.05, d$common_protective_fraction)
       ),
 
       accordion_panel(

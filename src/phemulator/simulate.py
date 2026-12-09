@@ -113,11 +113,41 @@ def realised_penetrance(gt, case):
     return out
 
 
-def simulate_phenotype(bgen, variants, S, rng):
-    """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y."""
+def load_base_phenotype(path, column, samples, iid_column="IID"):
+    """Real phenotype aligned to ``samples`` (NaN where an individual has no value)."""
+    t = pd.read_csv(path, sep=None, engine="python")
+    for c in (iid_column, column):
+        if c not in t.columns:
+            raise ValueError(f"{path}: column {c!r} not found (columns: {', '.join(map(str, t.columns))})")
+    t = t.drop_duplicates(iid_column).set_index(t[iid_column].astype(str))
+    base = pd.to_numeric(t[column], errors="coerce").reindex([str(x) for x in samples]).to_numpy(float)
+    n_ok = int(np.isfinite(base).sum())
+    if n_ok == 0:
+        raise ValueError(f"{path}: none of the {len(samples)} genotyped individuals has a value in "
+                         f"{column!r} (check --pheno_iid_column)")
+    if n_ok < len(samples):
+        print(f"Real phenotype available for {n_ok} of {len(samples)} individuals; the rest get NA.")
+    if np.nanstd(base) == 0:
+        raise ValueError(f"{path}: the phenotype {column!r} is constant")
+    return base
+
+
+def simulate_phenotype(bgen, variants, S, rng, base=None):
+    """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y.
+
+    With ``base`` (a real phenotype aligned to the samples, see :func:`load_base_phenotype`) the
+    planted genetic value is added to it instead of to simulated noise (spike-in mode).
+    """
+    if base is not None and S.prevalence is not None:
+        raise ValueError("spike-in on a real phenotype cannot be combined with --prevalence")
     for label, val in (("h2", S.h2), ("prevalence", S.prevalence)):
         if val is not None and not 0 < val < 1:
             raise ValueError(f"{label} must be strictly between 0 and 1, got {val}")
+    for label, val in (("rare_protective_fraction", S.rare_protective_fraction),
+                       ("common_protective_fraction", S.common_protective_fraction)):
+        if not 0 <= val <= 1:
+            raise ValueError(f"{label} must be between 0 and 1, got {val}")
+    signed = S.rare_protective_fraction > 0 or S.common_protective_fraction > 0
     rows = []
     genotypes = []
     y = np.zeros(bgen.nb_samples)
@@ -128,17 +158,46 @@ def simulate_phenotype(bgen, variants, S, rng):
         kind = classify_maf(maf, S.threshold)
         if kind == "rare":
             eff = rng.normal(S.rare_eff_mean, S.rare_eff_std_dev)
+            frac = S.rare_protective_fraction
         else:
             eff = rng.normal(S.common_eff_mean, S.common_eff_std_dev)
+            frac = S.common_protective_fraction
+        protective = False
+        if frac > 0:            # no random number is drawn when off, so seeded runs are unchanged
+            protective = bool(rng.random() < frac)
+            if protective:
+                eff = -eff
         if S.alpha is not None:
             eff *= (2.0 * maf * (1.0 - maf)) ** (S.alpha / 2.0)
-        rows.append({"variant_name": info.name, "chr": info.chrom, "pos": variant_position(info),
-                     "type": kind, "eff": float(eff), "maf": maf})
+        row = {"variant_name": info.name, "chr": info.chrom, "pos": variant_position(info),
+               "type": kind, "eff": float(eff), "maf": maf}
+        if signed:
+            row["protective"] = protective
+        rows.append(row)
         gt = fix_gt(variant[1])
         genotypes.append(gt)
         y = y + eff * gt
-    columns = ["variant_name", "chr", "pos", "type", "eff", "maf"]
-    if S.h2 is not None:
+    columns = ["variant_name", "chr", "pos", "type", "eff", "maf"] + (["protective"] if signed else [])
+    planted_fraction = None
+    if base is not None:
+        ok = np.isfinite(base)
+        if S.h2 is not None:
+            sd_g = y[ok].std()
+            if sd_g == 0:
+                raise ValueError("Genetic value has zero variance; cannot scale to the requested h2.")
+            zb = (base - base[ok].mean()) / base[ok].std()
+            planted = np.sqrt(S.h2) * (y - y[ok].mean()) / sd_g
+            for r in rows:                    # effects in standard deviations of the final phenotype
+                r["eff_scaled"] = r["eff"] * np.sqrt(S.h2) / sd_g
+            columns.append("eff_scaled")
+            y_out = np.sqrt(1.0 - S.h2) * zb + planted
+        else:
+            planted = y - y[ok].mean()        # raw effects, in the units of the real phenotype
+            y_out = base + planted
+        y_out[~ok] = np.nan
+        planted_fraction = float(np.var(planted[ok]) / np.var(y_out[ok]))
+        y = y_out
+    elif S.h2 is not None:
         sd_g = y.std()
         if sd_g == 0:
             raise ValueError("Genetic value has zero variance; cannot scale to the requested h2.")
@@ -158,4 +217,7 @@ def simulate_phenotype(bgen, variants, S, rng):
     for c in _PENETRANCE_COLUMNS:
         if c in table:
             table[c] = table[c].astype(object).where(table[c].notna(), None)
-    return {"region": variants["region"], "variants_data": table, "y": y}
+    out = {"region": variants["region"], "variants_data": table, "y": y}
+    if planted_fraction is not None:
+        out["planted_fraction"] = planted_fraction
+    return out

@@ -17,6 +17,9 @@ official manual).
 | Binary traits | Liability threshold (`--prevalence`) | n/s | Binary by default; scalar phenotype option | n/s | n/s | n/s | Case-control |
 | Replicates / seed | `--num_sim`, `--seed` | `--simu-rep` | n/s | n/s | n/s | n/s | n/s |
 | Records the planted truth | JSON with variants, MAF class, effects, region, settings | n/s | n/s | n/s | Returns causal loci and coefficients | Effect-size table | n/s |
+| Scores association results against the truth | `phemulator score` (PLINK 2, rvtests, generic table): power, FDR, permutation-calibrated power, type I error | n/s | n/s | n/s | Benchmarking functions for GWAS methods (stated in the CRAN description) | n/s | n/s |
+| Planted signal on a **real phenotype** (spike-in) | Yes (`--phenotype_file`) | n/s | n/s | n/s | n/s | n/s | n/s |
+| Effects of mixed sign per class | Yes (`--rare/common_protective_fraction`) | n/s | n/s | n/s | n/s | Effect-size distributions (sign not stated) | n/s |
 | Multiple traits / pleiotropy | No | n/s | n/s | **Yes** | n/s | **Yes** (multivariate normal) | No |
 | Infinitesimal / kinship component | No | n/s | n/s | **Yes** (kinship matrix) | **Yes** | n/s | No |
 | Dominance / epistasis | No (additive) | n/s | n/s | n/s | n/s | Not yet (additive; planned) | n/s |

@@ -5,6 +5,7 @@
 #
 #   y = sum_k(beta_k * g_k) + e,   beta_k ~ N(mean, sd) by variant class (rare / common)
 #
+# * protective fraction: a drawn effect has its sign reversed with this probability, per class
 # * default noise:  e ~ N(err_mean, err_sd), drawn per individual
 # * with h2:        genetic value standardised and scaled to variance h2, noise variance 1 - h2
 # * with alpha:     each effect is multiplied by (2p(1-p))^(alpha/2); here p is the class MAF
@@ -21,6 +22,7 @@ default_params <- function() {
     threshold = 0.05,                # MAF threshold rare vs common
     rare_eff_mean = 2, rare_eff_std_dev = 0.3,
     common_eff_mean = 0.3, common_eff_std_dev = 0.01,
+    rare_protective_fraction = 0, common_protective_fraction = 0,  # P(sign reversed), per class
     err_mean = 0.05, err_sd = 0.01,
     use_h2 = FALSE, h2 = 0.3,
     use_prevalence = FALSE, prevalence = 0.1,
@@ -55,6 +57,8 @@ simulate_once <- function(p) {
   beta <- rnorm(m,
                 mean = ifelse(type == "rare", p$rare_eff_mean, p$common_eff_mean),
                 sd = ifelse(type == "rare", p$rare_eff_std_dev, p$common_eff_std_dev))
+  frac <- ifelse(type == "rare", p$rare_protective_fraction, p$common_protective_fraction)
+  if (any(frac > 0)) beta <- ifelse(runif(m) < frac, -beta, beta)  # no draw when off, as in the CLI
   if (isTRUE(p$use_alpha)) beta <- beta * (2 * maf * (1 - maf))^(p$alpha / 2)
   g <- as.numeric(G %*% beta)
 
@@ -120,6 +124,8 @@ make_config <- function(p) {
     err_sd = p$err_sd,
     num_sim = as.integer(p$num_sim)
   )
+  if (p$rare_protective_fraction > 0) cfg$rare_protective_fraction <- p$rare_protective_fraction
+  if (p$common_protective_fraction > 0) cfg$common_protective_fraction <- p$common_protective_fraction
   if (isTRUE(p$use_h2)) cfg$h2 <- p$h2
   if (isTRUE(p$use_prevalence)) cfg$prevalence <- p$prevalence
   if (isTRUE(p$use_alpha)) cfg$alpha <- p$alpha
