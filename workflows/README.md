@@ -176,8 +176,7 @@ curves come from `phemulator score --curves` for any tool). AUC against the cali
 AUC separates the methods where calibrated power cannot: in the 1000 Genomes data the burden test ranks the
 causal window only slightly above chance (0.57 to 0.69), SKAT is in between and the single-variant test is
 near-perfect, while in the deer data every method ranks the causal window first (0.99 or more) and the
-differences are in power at a fixed error rate. AUC was not computed for the first deer runs at other
-heritabilities in this table; see `auc_summary.tsv` for all scenarios.
+differences are in power at a fixed error rate. All scenarios are in `auc_summary.tsv`.
 
 ## Effects of mixed sign (`--rare_protective_fraction`)
 
