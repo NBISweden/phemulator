@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (towards 2.0.0)
+## 2.0.0 - 2026-12-09
 
 Added
 - `phemulator score`: score PLINK 2, rvtests or generic association results against the truth JSON (power,
