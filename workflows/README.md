@@ -172,6 +172,36 @@ Run on the red deer genotypes (chromosome 1, 200 phenotypes per block); results 
 | Pure epistasis (two common variants) | realised epistatic share vs theory for independent loci | 0.243 vs 0.293; with the partner permuted (LD broken) 0.291; mean r² of the real pairs 0.14, which explains the gap |
 | Classes (synthetic annotation) | label, MAF range, number per class, distinct variants | 800 of 800, 800 of 800, 200 of 200, 200 of 200 |
 
+### Pairwise interaction scan (`epistasis_detection` block)
+
+A pure interaction (two common causal variants, no main effects, product of the additive genotypes) was
+introduced into 200 phenotypes on chromosome 1 and analysed with `pair_scan.py` (all 7,396 pairs of
+variants with MAF above 0.05 that share a 1 Mb window; interaction term of a linear model) and scored with
+`phemulator score --pairs`. The marginal scan of the same phenotypes (all 1,127 variants) shows how much
+of the signal the interacting variants carry one by one.
+
+| h2 | Pair power (Bonferroni over pairs) | Pair power (null-calibrated) | AUC of the introduced pair | Type I error, P < 0.05 | Marginal power of the interacting variants |
+|---|---|---|---|---|---|
+| 0.02 | 0.57 | 0.60 | 0.988 | 0.0498 | 0.52 |
+| 0.05 | 0.93 | 0.94 | 0.999 | 0.0498 | 0.80 |
+
+The interaction test is calibrated and detects the pair. More than half of the interacting variants are also
+seen by a standard single-variant scan, as expected, because the product of two additive genotypes has a
+large additive component (about 0.76 of its variance for loci like these); the interaction is therefore
+not "invisible" to a marginal scan, and the pair test is what shows that the signal is an interaction.
+
+## Whole-genome run with a chunked scan (`validate_wholegenome.py`)
+
+The genotypes are streamed in chunks of 2,000 variants and every chunk is tested against all phenotypes and
+dropped, so memory depends on the chunk and not on the number of variants. On all 34 deer autosomes
+(35,204 variants, 3,045 individuals, 100 phenotypes with two rare causal variants at h2 = 0.02, and 100 null
+phenotypes), simulation took 6 s and the scan 4 s. Peak memory of the whole process (interpreter, simulation
+and scan) was 316 MB, against 107 MB for the genotype matrix alone, so this data set does not show the
+saving; the point is that nothing in the scan grows with the number of variants. Null rejection rate at
+P < 0.05 was 0.0512, genomic inflation 1.01, family-wise error rate at Bonferroni (35,204 variants)
+0.05, and power for the causal variants 0.72 (single variant) and 0.99 (the smallest P in the causal window
+below the Bonferroni threshold). Results: `results/wholegenome_deer/wholegenome_validation.tsv`.
+
 ## ROC, AUC and power curves
 
 `make_curves.py` turns the saved window P values of the comparison into AUC (probability that the causal

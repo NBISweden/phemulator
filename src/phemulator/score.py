@@ -13,6 +13,10 @@ and the result files of an association tool (one per simulated phenotype), and r
 * **type I error** on null phenotypes (rejection at P < 0.05, and the family-wise rate at the
   Bonferroni threshold).
 
+With ``--pairs`` (for runs with ``--epistasis``) the results of a pairwise interaction scan are scored
+against the introduced pairs (``power_pair``, ``fdp_pair``, ``auc_pair``, and with null phenotypes the
+calibrated power and type I error of the pair test); see :func:`score_pairs`.
+
 Formats: ``plink2`` (``.glm.linear`` / ``.glm.logistic``; one P value per variant), ``rvtests``
 (``.assoc``; one P value per set, the set name must be the BED region name), ``tsv`` (generic
 table, columns chosen with ``--id-col``, ``--p-col`` and optionally ``--chrom-col``/``--pos-col``).
@@ -40,8 +44,33 @@ def read_truth(path):
     for sim in data["simulations"]:
         sims.append({"phenotype": sim["phenotype"],
                      "region": sim["region"]["region_name"],
-                     "causal": [v["variant_name"] for v in sim["variants"]]})
+                     "causal": [v["variant_name"] for v in sim["variants"]],
+                     "pairs": [pair_key(q["a"], q["b"]) for q in sim.get("epistatic_pairs", [])]})
     return {"settings": data["settings"], "sims": sims}
+
+
+def pair_key(a, b):
+    """Unordered pair of variant ids."""
+    return tuple(sorted((str(a), str(b))))
+
+
+def read_pair_results(path, fmt="plink1", id1_col=None, id2_col=None, p_col=None):
+    """One row per tested pair: key (unordered id pair) and p.
+
+    ``plink1``: PLINK 1.9 ``--epistasis`` / ``--fast-epistasis`` output (whitespace-delimited, columns
+    ``SNP1``, ``SNP2``, ``P``); ``tsv``: a table with the columns named by ``id1_col``, ``id2_col``
+    and ``p_col``.
+    """
+    if fmt == "plink1":
+        t = pd.read_csv(path, sep=r"\s+", engine="python")
+        id1_col, id2_col, p_col = "SNP1", "SNP2", "P"
+    else:
+        if not (id1_col and id2_col and p_col):
+            raise ValueError("--id1-col, --id2-col and --p-col are required for the tsv pair format")
+        t = pd.read_csv(path, sep=None, engine="python")
+    p = pd.to_numeric(t[p_col], errors="coerce")
+    keys = [pair_key(a, b) for a, b in zip(t[id1_col], t[id2_col])]
+    return pd.Series(p.to_numpy(), index=pd.Index(keys, tupleize_cols=False)).groupby(level=0).min()
 
 
 def read_regions(path):
@@ -112,6 +141,64 @@ def calibrated_power(real, null, causal_region, level=0.05):
     return float(np.mean(hits)), thr
 
 
+def score_pairs(truth, results, fmt="plink1", null=None, alpha=0.05, **cols):
+    """Score a pairwise interaction scan against the introduced pairs.
+
+    ``results`` (and ``null``) are path patterns as in :func:`score`; every file lists the tested
+    pairs with a P value. For each phenotype the threshold is ``alpha`` over the number of tested
+    pairs. Returns ``(table, curves)``: a one-row DataFrame with ``power_pair`` (share of introduced
+    pairs below the threshold), ``fdp_pair`` (share of significant pairs that are not an introduced
+    pair; pairs that contain a causal variant but are not the introduced pair count as false), ``auc_pair``
+    (ranking of introduced pairs among all tested pairs), ``n_pairs_tested``, ``n_pairs_not_tested`` and,
+    with null phenotypes, ``power_pair_calibrated`` (threshold from the 95th percentile of the largest
+    null statistic), ``type_I_pair_p005`` and ``fwer_pair_bonferroni``.
+    """
+    sims = truth["sims"]
+    if not any(s["pairs"] for s in sims):
+        raise ValueError("the truth file has no epistatic pairs (run phemulator with --epistasis)")
+    real = [read_pair_results(pth, fmt, **cols) for pth in _paths(results, sims)]
+    hits, fdps, stats, labels, n_missing, pos_stat = [], [], [], [], 0, []
+    for res, s in zip(real, sims):
+        p = res.dropna()
+        thr = alpha / len(p)
+        present = [q for q in s["pairs"] if q in p.index]
+        n_missing += len(s["pairs"]) - len(present)
+        hits.extend(bool(p[q] < thr) for q in present)
+        pos_stat.extend(float(cv.stat_from_p(p[q])) for q in present)
+        sig = p.index[(p < thr).to_numpy()]
+        fdps.append(float(np.mean([k not in set(s["pairs"]) for k in sig])) if len(sig) else np.nan)
+        stats.append(cv.stat_from_p(p.to_numpy()))
+        truth_set = set(s["pairs"])
+        labels.append(np.array([k in truth_set for k in p.index]))
+    row = {"n_pairs_tested": int(real[0].notna().sum()), "n_pairs_not_tested": n_missing,
+           "power_pair": float(np.mean(hits)) if hits else np.nan,
+           "fdp_pair": float(np.nanmean(fdps)) if not np.all(np.isnan(fdps)) else np.nan,
+           "auc_pair": float(np.nanmean([cv.auc(a, b) for a, b in zip(stats, labels)]))}
+    curves = {"roc_pair": cv.roc(stats, labels)}
+    if null:
+        null_sims = [{"phenotype": f"n_{i + 1}"} for i in range(_n_null(null))]
+        nul = [read_pair_results(pth, fmt, **cols).dropna() for pth in _paths(null, null_sims)]
+        null_max = np.array([cv.stat_from_p(x.to_numpy()).max() for x in nul])
+        thr = float(np.quantile(null_max, 0.95, method="higher"))
+        row["power_pair_calibrated"] = float(np.mean([x > thr for x in pos_stat])) if pos_stat else np.nan
+        row["pair_calibration_threshold_log10p"] = round(thr, 3)
+        allp = np.concatenate([x.to_numpy() for x in nul])
+        row["type_I_pair_p005"] = float((allp < 0.05).mean())
+        row["fwer_pair_bonferroni"] = float(np.mean([(x < alpha / len(x)).any() for x in nul]))
+        curves["power_pair_fwer"] = cv.power_vs_fwer(np.array(pos_stat), null_max)
+    return pd.DataFrame([row]), curves
+
+
+def _n_null(pattern):
+    """Number of null files that exist for a pattern with {index} (1, 2, ...)."""
+    n = 0
+    while os.path.exists(pattern.format(phenotype=f"n_{n + 1}", index=n + 1)):
+        n += 1
+    if n == 0:
+        raise ValueError(f"no null pair results found for {pattern!r}")
+    return n
+
+
 def _paths(pattern, sims):
     return [pattern.format(phenotype=s["phenotype"], index=s["phenotype"].split("_")[-1]) for s in sims]
 
@@ -155,7 +242,7 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, cur
     curve_set = {"roc_region": cv.roc([stat_reg[:, k] for k in range(len(sims))], region_labels),
                  "power_threshold": cv.power_vs_threshold(region_pos)}
     if level == "variant":
-        hits, region_hits, fdps, n_missing = [], [], [], 0
+        hits, region_hits, fdps, n_missing, member_hits = [], [], [], 0, []
         v_stats, v_labels = [], []
         for (tab, rmin), s in zip(real, sims):
             m = tab["p"].notna().sum()
@@ -164,6 +251,8 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, cur
             present = [c for c in s["causal"] if c in p.index]      # masked variants cannot be tested
             n_missing += len(s["causal"]) - len(present)
             hits.extend(bool(p[c] < thr) for c in present)
+            members = {x for q in s["pairs"] for x in q}
+            member_hits.extend(bool(p[c] < thr) for c in present if c in members)
             v_stats.append(cv.stat_from_p(p.to_numpy()))
             v_labels.append(p.index.isin(s["causal"]))
             reg = region_of_variants(tab, regions)
@@ -176,6 +265,8 @@ def score(truth, results, fmt="plink2", null=None, regions=None, alpha=0.05, cur
         row["n_variants_tested"] = int(real[0][0]["p"].notna().sum())
         row["n_causal_not_tested"] = n_missing
         row["power_variant"] = float(np.mean(hits)) if hits else np.nan
+        if member_hits:        # runs with epistasis: are the interacting variants seen one by one?
+            row["power_variant_pair_members"] = float(np.mean(member_hits))
         row["power_region_variant_bonferroni"] = float(np.mean(region_hits))
         row["false_discovery_proportion"] = float(np.nanmean(fdps)) if not np.all(np.isnan(fdps)) else np.nan
     if null:
@@ -214,6 +305,14 @@ def build_parser():
     for name in ("--id-col", "--p-col", "--chrom-col", "--pos-col"):
         p.add_argument(name, help="tsv format: column name.")
     p.add_argument("--out", help="Write the summary here (TSV); it is always printed.")
+    p.add_argument("--pairs", help="Pattern for pairwise interaction scan results (one file per phenotype, "
+                                   "as --results); scores the introduced epistatic pairs.")
+    p.add_argument("--pair-format", choices=["plink1", "tsv"], default="plink1",
+                   help="plink1: PLINK 1.9 --epistasis/--fast-epistasis output; tsv: --id1-col, --id2-col, "
+                        "--p-col.")
+    p.add_argument("--pair-null", help="Pattern for pair scans of the null phenotypes, with {index}.")
+    p.add_argument("--id1-col")
+    p.add_argument("--id2-col")
     p.add_argument("--curves", metavar="PREFIX",
                    help="Also write ROC, power-against-threshold and power-against-error-rate curves "
                         "to PREFIX.<curve>.tsv (and a PNG with --plot).")
@@ -231,6 +330,16 @@ def main(argv=None):
         table, curve_set = score(truth, a.results, a.format, a.null, regions, a.alpha, curves=True, **cols)
     except (OSError, ValueError, KeyError) as exc:
         sys.exit(f"score failed: {exc}")
+    if a.pairs:
+        try:
+            pair_table, pair_curves = score_pairs(truth, a.pairs, a.pair_format, a.pair_null, a.alpha,
+                                                  **{k: v for k, v in (("id1_col", a.id1_col),
+                                                                       ("id2_col", a.id2_col),
+                                                                       ("p_col", a.p_col)) if v})
+        except (OSError, ValueError, KeyError) as exc:
+            sys.exit(f"pair scoring failed: {exc}")
+        table = pd.concat([table, pair_table], axis=1)
+        curve_set.update(pair_curves)
     print(table.T.to_string(header=False))
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

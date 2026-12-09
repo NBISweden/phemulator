@@ -13,8 +13,9 @@ authors = [{ name = "Marcin Kierczak" }]
 dependencies = ["numpy>=1.22", "pandas>=1.5", "pybgen>=0.7"]
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "pgenlib", "matplotlib"]
 plot = ["matplotlib"]
+pgen = ["pgenlib"]
 
 [project.scripts]
 phemulator = "phemulator.cli:main"

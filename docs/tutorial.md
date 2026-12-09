@@ -108,7 +108,7 @@ phemulator --help
 
 ### What you need
 
-1. **Genotypes** in BGEN 1.2 format, 8-bit, **unphased**, with an index (`.bgi`). VCF also works. `phemulator index file.bgen` builds a missing index.
+1. **Genotypes** in BGEN 1.2 format, 8-bit, **unphased**, with an index (`.bgi`). VCF and PLINK 2 `.pgen` (with `.pvar` and `.psam`; needs `pip install ".[pgen]"`) also work. `phemulator index file.bgen` builds a missing index.
 2. **Regions**: a tab-separated BED file with four columns (chromosome, start, stop, name). A region is where causal variants will be drawn from: a gene, a CDS, a window.
 
 The repository ships a tiny synthetic dataset to practise on:
@@ -321,7 +321,7 @@ phemulator score --truth sim/run.json --format plink2 \
 | `type_I_p005`, `fwer_bonferroni` | null behaviour: are you calibrated? |
 | `auc_variant`, `auc_region` | how often a causal variant (or region) is ranked above a non-causal one (0.5 = chance, 1 = perfect). Needs no threshold. |
 
-`--curves` also writes ROC and power curves; `phemulator plot` overlays several tools in one figure.
+For runs with `--epistasis` add `--pairs` (and `--pair-null`) to score a pairwise interaction scan against the introduced pairs; the README describes the columns. `--curves` also writes ROC and power curves; `phemulator plot` overlays several tools in one figure.
 
 **Rule of thumb:** look at type I error first, power second, AUC for the ranking. A powerful but miscalibrated method is not a good method.
 

@@ -12,6 +12,9 @@ Each block simulates from the real genotypes and checks the output against what 
 * ``nonadditive``: an overdominant causal variant (coding ``0:1:0``) and a pure interaction between two
   common variants; the realised additive and epistatic shares of the genetic variance are compared with
   Hardy-Weinberg theory (real genotypes deviate a little: LD between the pair, departures from HWE).
+* ``epistasis_detection``: a pure interaction between two common variants, found with a pairwise scan
+  within the windows (``pair_scan.py``) and scored with ``phemulator score --pairs``; the marginal scan of
+  the same phenotypes shows whether the interacting variants are visible one by one.
 * ``classes``: with a synthetic annotation table (labels assigned to variants at random), every causal
   variant must carry its class's label, lie in its MAF range, and each class must get its ``num``.
 
@@ -28,6 +31,7 @@ import pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
+sys.path.insert(0, HERE)
 from phemulator.cli import run  # noqa: E402
 from phemulator.genotypes import open_genotypes  # noqa: E402
 from phemulator.settings import Settings  # noqa: E402
@@ -201,6 +205,50 @@ def nonadditive(args, bgen):
     return rows
 
 
+def epistasis_detection(args, bgen):
+    """Introduce a pure interaction and score a within-window pair scan (and the marginal scan) against it."""
+    import pair_scan
+    from validate_simulator import bonferroni, load_genotypes, marginal_scan
+
+    from phemulator.score import read_truth, score_pairs
+    G, names, chroms, pos, _ = load_genotypes(args.bgen, "1")
+    index = {n: i for i, n in enumerate(names)}
+    rows = []
+    for h2 in (0.02, 0.05):
+        S = base_settings(args, f"epistasis_scan_{h2:g}", num_sim=args.n_sim, h2=h2, n_null=args.n_sim,
+                          classes=[{"name": "c", "num": 2, "maf_min": 0.05, "eff_mean": 0.0,
+                                    "eff_std_dev": 0.0}],
+                          epistasis=[{"num": 1, "eff_mean": 1.0, "eff_std_dev": 0.0}])
+        json_path, csv_path = run(S)
+        truth = read_truth(json_path)
+        prefix = os.path.join(args.outdir, "raw", S.name)
+        for stem, csv in (("real", csv_path), ("null", csv_path.replace(".csv", ".null.csv"))):
+            pair_scan.main(["--bgen", args.bgen, "--bed", args.bed, "--pheno", csv, "--out",
+                            f"{prefix}.{stem}", "--maf-min", "0.05", "--chr", "1"])
+        table, _ = score_pairs(truth, f"{prefix}.real.{{phenotype}}.tsv", "tsv",
+                               null=f"{prefix}.null.n_{{index}}.tsv", id1_col="id1", id2_col="id2",
+                               p_col="p")
+        r = table.iloc[0]
+        # marginal scan on all chromosome-1 variants: are the interacting variants seen one by one?
+        Y = pd.read_csv(csv_path).drop(columns="IID").to_numpy()
+        _, p_marg = marginal_scan(G, Y)
+        alpha = bonferroni(G.shape[0])
+        member = [p_marg[index[v], k] < alpha for k, s_ in enumerate(truth["sims"])
+                  for pair in s_["pairs"] for v in pair]
+        lab = f"h2 {h2:g}"
+        for check, exp, obs in (
+                ("pairs tested per phenotype", r.n_pairs_tested, r.n_pairs_tested),
+                ("pair power at Bonferroni over the tested pairs", np.nan, r.power_pair),
+                ("pair power at the null-calibrated threshold", np.nan, r.power_pair_calibrated),
+                ("AUC of introduced pairs among tested pairs", np.nan, r.auc_pair),
+                ("type I error of the pair test, P < 0.05", 0.05, r.type_I_pair_p005),
+                ("marginal power of the interacting variants (Bonferroni, chr 1)", np.nan,
+                 float(np.mean(member)))):
+            rows.append({"block": f"epistasis scan, {lab}", "check": check, "expected": exp,
+                         "observed": float(obs), "z": np.nan, "n": args.n_sim})
+    return rows
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--bgen", default=os.path.join(ROOT, "data", "Rum_recoded_repos.bgen"))
@@ -212,7 +260,7 @@ def main(argv=None):
     os.makedirs(args.outdir, exist_ok=True)
     rows = []
     with open_genotypes(args.bgen) as bgen:
-        for block in (mendelian, ascertainment, coding, classes, nonadditive):
+        for block in (mendelian, ascertainment, coding, classes, nonadditive, epistasis_detection):
             rows += block(args, bgen)
     table = pd.DataFrame(rows)
     table.to_csv(os.path.join(args.outdir, "options_validation.tsv"), sep="\t", index=False,

@@ -1,0 +1,2 @@
+n_variants	n_windows	n_samples	n_phenotypes	h2	chunk	seconds_simulate	seconds_scan	peak_process_memory_MB	all_genotypes_MB_int8	null_p<0.05	null_lambda_GC	fwer_bonferroni	power_variant	power_window	bonferroni_threshold
+35204	2334	3045	100	0.02	2000	5.5	3.8	316	107	0.05122	1.012	0.05	0.7207	0.99	1.42e-06

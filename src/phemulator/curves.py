@@ -15,7 +15,7 @@ variants (variant level) or the causal region (region level); everything else is
 import numpy as np
 import pandas as pd
 
-CURVE_NAMES = ("roc_variant", "roc_region", "power_threshold", "power_fwer")
+CURVE_NAMES = ("roc_variant", "roc_region", "power_threshold", "power_fwer", "roc_pair", "power_pair_fwer")
 
 
 def stat_from_p(p):

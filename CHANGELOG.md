@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Added
+- PLINK 2 `.pgen` input (read variant by variant with the optional `pgenlib`, `phemulator[pgen]`).
+- `phemulator score --pairs`: scores a pairwise interaction scan against the introduced epistatic pairs
+  (power, false-discovery proportion, AUC, calibrated power and type I error; PLINK 1.9 or generic TSV
+  results), and `power_variant_pair_members` in the variant-level scoring.
+- `workflows/pair_scan.py` (within-region interaction scan), `workflows/validate_wholegenome.py` (chunked
+  whole-genome scan on the deer data) and an epistasis-detection block in `validate_options.py`.
+
 ## 2.1.0 - 2026-12-09
 
 Added

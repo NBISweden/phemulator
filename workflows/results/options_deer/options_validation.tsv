@@ -19,3 +19,15 @@ pure epistasis	epistatic share (independent-loci theory)	0.2927	0.2432	-0.04955	
 pure epistasis	same pairs with LD broken (permuted partner)	0.2927	0.291	-0.001753	200
 pure epistasis	mean r^2 between the two variants (LD)	0	0.1403	0.1403	200
 pure epistasis	shares sum to one	1	1	0	200
+epistasis scan, h2 0.02	pairs tested per phenotype	7396	7396		200
+epistasis scan, h2 0.02	pair power at Bonferroni over the tested pairs		0.57		200
+epistasis scan, h2 0.02	pair power at the null-calibrated threshold		0.595		200
+epistasis scan, h2 0.02	AUC of introduced pairs among tested pairs		0.9884		200
+epistasis scan, h2 0.02	type I error of the pair test, P < 0.05	0.05	0.04982		200
+epistasis scan, h2 0.02	marginal power of the interacting variants (Bonferroni, chr 1)		0.5225		200
+epistasis scan, h2 0.05	pairs tested per phenotype	7396	7396		200
+epistasis scan, h2 0.05	pair power at Bonferroni over the tested pairs		0.93		200
+epistasis scan, h2 0.05	pair power at the null-calibrated threshold		0.935		200
+epistasis scan, h2 0.05	AUC of introduced pairs among tested pairs		0.9993		200
+epistasis scan, h2 0.05	type I error of the pair test, P < 0.05	0.05	0.04978		200
+epistasis scan, h2 0.05	marginal power of the interacting variants (Bonferroni, chr 1)		0.7975		200
