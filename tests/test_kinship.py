@@ -1,10 +1,15 @@
 import numpy as np
 import pandas as pd
 import pytest
-from tests.test_pipeline import _samples
 
 from phemulator.cli import run
 from phemulator.kinship import KinshipSampler, read_kinship
+
+
+def _samples(settings):
+    from pybgen import PyBGEN
+    with PyBGEN(settings.bgen_file_path) as bgen:
+        return list(bgen.samples)
 
 
 def _family_matrix(n, block=5, rho=0.5):

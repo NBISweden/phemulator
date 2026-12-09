@@ -4,7 +4,11 @@ pyproject.toml
 src/phemulator/__init__.py
 src/phemulator/__main__.py
 src/phemulator/bed.py
+src/phemulator/bgen_index.py
 src/phemulator/cli.py
+src/phemulator/genotypes.py
+src/phemulator/kinship.py
+src/phemulator/score.py
 src/phemulator/settings.py
 src/phemulator/simulate.py
 src/phemulator.egg-info/PKG-INFO
@@ -14,6 +18,8 @@ src/phemulator.egg-info/entry_points.txt
 src/phemulator.egg-info/requires.txt
 src/phemulator.egg-info/top_level.txt
 tests/test_config.py
+tests/test_kinship.py
 tests/test_pipeline.py
+tests/test_score.py
 tests/test_unit.py
 tests/test_validation_workflow.py
