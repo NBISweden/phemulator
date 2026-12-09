@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.2.0 - 2026-12-09
 
 Added
 - PLINK 2 `.pgen` input (read variant by variant with the optional `pgenlib`, `phemulator[pgen]`).

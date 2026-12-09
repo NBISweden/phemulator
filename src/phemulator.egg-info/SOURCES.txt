@@ -24,7 +24,10 @@ tests/test_config.py
 tests/test_curves.py
 tests/test_kinship.py
 tests/test_nonadditive.py
+tests/test_pairs.py
+tests/test_pgen.py
 tests/test_pipeline.py
 tests/test_score.py
 tests/test_unit.py
 tests/test_validation_workflow.py
+tests/test_wholegenome.py
