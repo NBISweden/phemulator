@@ -14,7 +14,7 @@ phenotype is analysed on all variants in two ways:
 
 Reported per setting and analysis: genomic inflation lambda_GC and the rejection rate at P < 0.05
 on the null phenotypes, the family-wise error rate at Bonferroni over all variants, and on the
-phenotypes with planted effects the power for the causal variant and the false-discovery proportion
+phenotypes with introduced effects the power for the causal variant and the false-discovery proportion
 (significant variants outside the causal window). With no background (``h2_background`` = 0, null
 phenotypes by permutation) both analyses should be calibrated; with a background only the mixed
 model should.
@@ -123,7 +123,7 @@ def lambda_gc(p):
 
 
 def summarise(P_null, P_real, truth, names, chroms, pos, m_alpha=0.05):
-    """Calibration on the null phenotypes, power and FDP on the planted ones."""
+    """Calibration on the null phenotypes, power and FDP on the introduced ones."""
     m = P_null.shape[0]
     thr = m_alpha / m
     out = {"lambda_gc": float(np.median([lambda_gc(P_null[:, k]) for k in range(P_null.shape[1])])),

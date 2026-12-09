@@ -1,6 +1,6 @@
 # Validation workflow
 
-`validate_simulator.py` checks that phemulator plants what it claims to plant, with a fixed
+`validate_simulator.py` checks that phemulator introduces what it claims to introduce, with a fixed
 seed (re-running reproduces the table exactly):
 
 ```bash
@@ -11,8 +11,8 @@ python workflows/validate_simulator.py --bgen X.bgen --bed X.bed --chr all   # r
 For each scenario (causal-variant mix x target h2) it simulates phenotypes, scans every
 variant by marginal linear regression, and reports (`results/validation_summary.tsv`):
 
-* **realised R2**: variance of the phenotype explained by the planted genetic value vs the target h2;
-* **effect ratio**: joint-model estimate of the causal effects / planted `eff_scaled` (1 = unbiased);
+* **realised R2**: variance of the phenotype explained by the introduced genetic value vs the target h2;
+* **effect ratio**: joint-model estimate of the causal effects / introduced `eff_scaled` (1 = unbiased);
 * **power (variant)**: causal variant's own p-value passes Bonferroni (0.05 / number of variants);
 * **power (locus)**: the best hit in the region is the causal variant or in LD with it (|r| >= 0.5);
 * **null**: rejection rates and genomic inflation (lambda_GC) after permuting the phenotype.
@@ -34,7 +34,7 @@ variant by marginal linear regression, and reports (`results/validation_summary.
 | common_only | 0.05 | common | 600 | 0.993 | 1.0 | 0.995 | 0.05 | 0.05 | 1.002 |
 | common_only | 0.1 | common | 600 | 1.0 | 1.0 | 0.99 | 0.099 | 0.051 | 1.006 |
 
-The planted h2 is realised, causal effects are recovered without bias, and the permutation
+The introduced h2 is realised, causal effects are recovered without bias, and the permutation
 null is calibrated (rejection rate at nominal level, lambda_GC ~ 1). Power rises with h2 as
 expected. In the mixed scenario at h2 = 0.02 the rare variants are detected more often than
 the common ones, because the unscaled rare effects are larger and so take most of the variance.
@@ -107,8 +107,8 @@ from as many permuted phenotypes as real ones, so it is coarse at 100.
 | mixed_h2_0.05 | 300 | 77 | 0.71 | 1.00 | 0.99 | 1.00 | 1.00 | 0.99 | 1.00 | 0.049 / 0.050 / 0.049 |
 
 PLINK 2 and the built-in scan give the same p-values (max difference in -log10 p below 0.05 for
-p > 1e-8), so the planted signal does not depend on the tool, and all three methods are calibrated
-on permuted phenotypes (type I 4.8-5.3%). At h2 = 0.01 the region tests detect the planted
+p > 1e-8), so the introduced signal does not depend on the tool, and all three methods are calibrated
+on permuted phenotypes (type I 4.8-5.3%). At h2 = 0.01 the region tests detect the introduced
 rare-variant signals more often than the single-variant test: 0.94-0.95 against 0.49 (variant) or
 0.76 (locus) with Bonferroni, and 0.96-0.97 against 0.76 at equal window-level calibration, so the
 gap is real but about half the size the Bonferroni columns suggest. At h2 >= 0.02 the methods are
@@ -239,7 +239,7 @@ Regions are 40 windows of 100 kb. Simulator validation (200 phenotypes per scena
 | common_only | 0.05 | common | 600 | 0.765 | 0.950 | 0.998 | 0.050 | 0.050 | 1.004 |
 | common_only | 0.1 | common | 600 | 0.878 | 0.940 | 1.007 | 0.101 | 0.051 | 0.984 |
 
-The planted h2 is realised, effects are recovered without bias, and the permutation null is
+The introduced h2 is realised, effects are recovered without bias, and the permutation null is
 calibrated, as in the other data sets. Power per variant is lower than in the deer at the same h2
 because the Bonferroni threshold covers 41,886 variants instead of 1,127.
 

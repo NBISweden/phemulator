@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Validation of phemulator: does it plant what it says it plants?
+"""Validation of phemulator: does it introduce what it says it introduces?
 
 For every scenario (causal-variant mix x target h2) the script
 
@@ -9,9 +9,9 @@ For every scenario (causal-variant mix x target h2) the script
 2. tests every variant for association with every phenotype (marginal linear
    regression, normal approximation of the p-value),
 3. summarises, per scenario and variant class (rare/common):
-   * **calibration**: realised R^2 of the planted genetic value against the target h2;
+   * **calibration**: realised R^2 of the introduced genetic value against the target h2;
    * **effect recovery**: ``effect_ratio`` = sum of joint-model estimates of the causal
-     effects over the sum of the planted ``eff_scaled`` (1 = unbiased);
+     effects over the sum of the introduced ``eff_scaled`` (1 = unbiased);
    * **power**: fraction of causal variants whose own p-value passes the Bonferroni
      threshold, and fraction of replicates in which the best hit in the region is causal
      or in LD with a causal variant (|r| >= 0.5);

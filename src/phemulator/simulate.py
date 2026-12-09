@@ -136,7 +136,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
     """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y.
 
     With ``base`` (a real phenotype aligned to the samples, see :func:`load_base_phenotype`) the
-    planted genetic value is added to it instead of to simulated noise (spike-in mode).
+    introduced genetic value is added to it instead of to simulated noise (spike-in mode).
     """
     if background is not None:
         if S.h2 is None:
@@ -186,7 +186,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         genotypes.append(gt)
         y = y + eff * gt
     columns = ["variant_name", "chr", "pos", "type", "eff", "maf"] + (["protective"] if signed else [])
-    planted_fraction = None
+    introduced_fraction = None
     if base is not None:
         ok = np.isfinite(base)
         if S.h2 is not None:
@@ -194,16 +194,16 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
             if sd_g == 0:
                 raise ValueError("Genetic value has zero variance; cannot scale to the requested h2.")
             zb = (base - base[ok].mean()) / base[ok].std()
-            planted = np.sqrt(S.h2) * (y - y[ok].mean()) / sd_g
+            introduced = np.sqrt(S.h2) * (y - y[ok].mean()) / sd_g
             for r in rows:                    # effects in standard deviations of the final phenotype
                 r["eff_scaled"] = r["eff"] * np.sqrt(S.h2) / sd_g
             columns.append("eff_scaled")
-            y_out = np.sqrt(1.0 - S.h2) * zb + planted
+            y_out = np.sqrt(1.0 - S.h2) * zb + introduced
         else:
-            planted = y - y[ok].mean()        # raw effects, in the units of the real phenotype
-            y_out = base + planted
+            introduced = y - y[ok].mean()        # raw effects, in the units of the real phenotype
+            y_out = base + introduced
         y_out[~ok] = np.nan
-        planted_fraction = float(np.var(planted[ok]) / np.var(y_out[ok]))
+        introduced_fraction = float(np.var(introduced[ok]) / np.var(y_out[ok]))
         y = y_out
     elif S.h2 is not None:
         sd_g = y.std()
@@ -229,6 +229,6 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         if c in table:
             table[c] = table[c].astype(object).where(table[c].notna(), None)
     out = {"region": variants["region"], "variants_data": table, "y": y}
-    if planted_fraction is not None:
-        out["planted_fraction"] = planted_fraction
+    if introduced_fraction is not None:
+        out["introduced_fraction"] = introduced_fraction
     return out

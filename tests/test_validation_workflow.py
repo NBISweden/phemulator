@@ -22,7 +22,7 @@ def test_validation_workflow_is_calibrated_and_reproducible(tmp_path):
     a = pd.read_csv(tmp_path / "a" / "validation_summary.tsv", sep="\t")
     b = pd.read_csv(tmp_path / "b" / "validation_summary.tsv", sep="\t")
     pd.testing.assert_frame_equal(a, b)                       # seeded -> identical
-    assert (a["realised_R2_mean"] - a["h2"]).abs().max() < 0.03   # planted h2 is realised
+    assert (a["realised_R2_mean"] - a["h2"]).abs().max() < 0.03   # introduced h2 is realised
     assert a["effect_ratio"].between(0.7, 1.3).all()              # effects recovered
     assert a["null_p<0.05"].between(0.03, 0.07).all()             # type I error ~ nominal
     assert a["null_lambda_GC"].between(0.85, 1.15).all()

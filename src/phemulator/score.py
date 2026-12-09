@@ -1,6 +1,6 @@
 """Score association results against the truth that phemulator wrote.
 
-``phemulator score`` takes the JSON of a simulation run (the planted causal variants and regions)
+``phemulator score`` takes the JSON of a simulation run (the introduced causal variants and regions)
 and the result files of an association tool (one per simulated phenotype), and reports
 
 * **power** at a Bonferroni threshold: the causal variant's own P value, and the smallest P value

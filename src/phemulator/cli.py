@@ -48,8 +48,8 @@ def build_parser():
                    help="Also write this many null phenotypes (permuted simulated phenotypes) to "
                         "*.null.csv / *.null.pheno, for calibration with `phemulator score`.")
     p.add_argument("--phenotype_file", default=d.phenotype_file,
-                   help="Spike-in mode: CSV/TSV with a real phenotype; the planted genetic value is "
-                        "added to it (needs --pheno_column; with --h2 the planted part explains h2 of "
+                   help="Spike-in mode: CSV/TSV with a real phenotype; the introduced genetic value is "
+                        "added to it (needs --pheno_column; with --h2 the introduced part explains h2 of "
                         "the variance of the result, otherwise raw effects are added).")
     p.add_argument("--pheno_column", default=d.pheno_column, help="Column of the real phenotype.")
     p.add_argument("--pheno_iid_column", default=d.pheno_iid_column,
@@ -179,8 +179,8 @@ def run(S):
             sim = {"phenotype": f"y_{i}", "region": region,
                    "variants": res["variants_data"].to_dict(orient="records"),
                    "y_mean": float(np.nanmean(res["y"])), "y_sd": float(np.nanstd(res["y"]))}
-            if "planted_fraction" in res:
-                sim["planted_fraction"] = res["planted_fraction"]
+            if "introduced_fraction" in res:
+                sim["introduced_fraction"] = res["introduced_fraction"]
             sims.append(sim)
 
     phenos = pd.DataFrame({"IID": samples, **ycols})

@@ -300,7 +300,7 @@ def _samples(settings):
         return list(bgen.samples)
 
 
-def test_spike_in_with_h2_plants_the_requested_share_on_the_real_phenotype(settings, tmp_path):
+def test_spike_in_with_h2_introduces_the_requested_share_on_the_real_phenotype(settings, tmp_path):
     path, real = _base_file(tmp_path, _samples(settings))
     settings.phenotype_file, settings.pheno_column = path, "protein"
     settings.h2, settings.num_sim = 0.3, 10
@@ -308,22 +308,22 @@ def test_spike_in_with_h2_plants_the_requested_share_on_the_real_phenotype(setti
     y = pd.read_csv(csv_path).drop(columns="IID").to_numpy()
     sims = _read(json_path)["simulations"]
     z = (real - real.mean()) / real.std()
-    shares = np.array([s["planted_fraction"] for s in sims])
-    # planted share of the variance; with 50 individuals the chance correlation between the real
+    shares = np.array([s["introduced_fraction"] for s in sims])
+    # introduced share of the variance; with 50 individuals the chance correlation between the real
     # phenotype and the genetic value moves single replicates by a few percent
     assert abs(shares.mean() - 0.3) < 0.03 and np.all(np.abs(shares - 0.3) < 0.1)
-    # the real phenotype (with its structure) is the rest: y ~ sqrt(1-h2) z + planted
+    # the real phenotype (with its structure) is the rest: y ~ sqrt(1-h2) z + introduced
     for k in range(y.shape[1]):
         assert np.corrcoef(y[:, k], z)[0, 1] == pytest.approx(np.sqrt(0.7), abs=0.12)
-    # effects reported in sd of the final phenotype reproduce the planted part exactly
+    # effects reported in sd of the final phenotype reproduce the introduced part exactly
     from pybgen import PyBGEN
     with PyBGEN(settings.bgen_file_path) as bgen:
         g = np.zeros(len(real))
         for v in sims[0]["variants"]:
             g += v["eff_scaled"] * fix_gt(bgen.get_variant(v["variant_name"])[0][1])
-    planted_expected = g - g.mean()
+    introduced_expected = g - g.mean()
     resid = y[:, 0] - np.sqrt(0.7) * z
-    assert np.allclose(resid, planted_expected, atol=1e-8)
+    assert np.allclose(resid, introduced_expected, atol=1e-8)
 
 
 def test_spike_in_without_h2_adds_raw_effects_in_the_phenotype_units(settings, tmp_path):

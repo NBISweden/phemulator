@@ -25,10 +25,10 @@ class Settings:
             null phenotype ``n_i`` is a random permutation of simulated phenotype ``y_j`` with
             ``j = (i - 1) % num_sim + 1``. They give the calibration inputs for ``phemulator score``.
         phenotype_file / pheno_column / pheno_iid_column: Spike-in mode. A table (CSV/TSV) with a real
-            phenotype: the planted genetic value is added to it instead of to simulated noise, so
+            phenotype: the introduced genetic value is added to it instead of to simulated noise, so
             its covariate effects, relatedness and population structure are kept. With ``h2`` the
             result is ``sqrt(1 - h2) * z(real) + sqrt(h2) * z(genetic)`` (``z`` = standardised), i.e.
-            the planted part explains ``h2`` of the variance; without ``h2`` the raw effects are
+            the introduced part explains ``h2`` of the variance; without ``h2`` the raw effects are
             added to the real phenotype in its own units. Individuals without a real phenotype get
             NA. Not combined with ``prevalence``.
         kinship_file / h2_background: Relatedness. ``kinship_file`` is a kinship or genomic

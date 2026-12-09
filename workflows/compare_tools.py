@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Do standard GWAS tools find what phemulator plants?
+"""Do standard GWAS tools find what phemulator introduces?
 
 Simulates phenotypes on real (or synthetic) genotypes with phemulator, then analyses them
 with PLINK 2 (``--glm``, single variant) and rvtests (CMC burden and SKAT on windows), and
@@ -8,7 +8,7 @@ compares with the built-in marginal scan used in ``validate_simulator.py``.
 Per scenario it reports (``results/tool_comparison/tool_comparison.tsv``):
 
 * ``concordance``: max |difference| of -log10 p between PLINK 2 and the built-in scan
-  (the two should agree, i.e. the planted signal does not depend on the tool);
+  (the two should agree, i.e. the introduced signal does not depend on the tool);
 * power of each method at Bonferroni level: PLINK 2 single variant (causal variant's own p),
   PLINK 2 locus (smallest p in the causal window), rvtests CMC and SKAT on the causal window
   (Bonferroni over windows);

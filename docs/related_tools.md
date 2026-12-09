@@ -16,9 +16,9 @@ official manual).
 | Heritability target | `--h2` (genetic value scaled to variance h2) | `--simu-hsq` | n/s | Proportions of variance per component | Target h2 | Noise added to the genetic value (h2 via noise variance) | n/a |
 | Binary traits | Liability threshold (`--prevalence`) | n/s | Binary by default; scalar phenotype option | n/s | n/s | n/s | Case-control |
 | Replicates / seed | `--num_sim`, `--seed` | `--simu-rep` | n/s | n/s | n/s | n/s | n/s |
-| Records the planted truth | JSON with variants, MAF class, effects, region, settings | n/s | n/s | n/s | Returns causal loci and coefficients | Effect-size table | n/s |
+| Records the truth | JSON with variants, MAF class, effects, region, settings | n/s | n/s | n/s | Returns causal loci and coefficients | Effect-size table | n/s |
 | Scores association results against the truth | `phemulator score` (PLINK 2, rvtests, generic table): power, FDR, permutation-calibrated power, type I error | n/s | n/s | n/s | Benchmarking functions for GWAS methods (stated in the CRAN description) | n/s | n/s |
-| Planted signal on a **real phenotype** (spike-in) | Yes (`--phenotype_file`) | n/s | n/s | n/s | n/s | n/s | n/s |
+| Introduced signal on a **real phenotype** (spike-in) | Yes (`--phenotype_file`) | n/s | n/s | n/s | n/s | n/s | n/s |
 | Effects of mixed sign per class | Yes (`--rare/common_protective_fraction`) | n/s | n/s | n/s | n/s | Effect-size distributions (sign not stated) | n/s |
 | Multiple traits / pleiotropy | No | n/s | n/s | **Yes** | n/s | **Yes** (multivariate normal) | No |
 | Infinitesimal / kinship component | No | n/s | n/s | **Yes** (kinship matrix) | **Yes** | n/s | No |
@@ -29,7 +29,7 @@ official manual).
 Real genotypes are used as they are, so LD, MAF spectrum and missingness are realistic. Causal
 variants are drawn from user-defined regions (for example coding sequence) with separate
 effect-size distributions for rare and common variants, which is what rare-variant and
-region-based tests (burden, SKAT) need to be benchmarked on. The planted truth is written out
+region-based tests (burden, SKAT) need to be benchmarked on. The truth is written out
 with every run, together with the settings and seed, so a simulation can be reproduced and a
 tool's output checked against it. It is deliberately simple: additive effects, one trait, and
 no polygenic background; where those are needed, PhenotypeSimulator, simtrait or tstrait cover

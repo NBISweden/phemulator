@@ -135,7 +135,7 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 | `--prevalence` | off | Make the trait binary: the top fraction of individuals by liability are cases. The JSON then lists, per causal variant, the realised penetrance (`penetrance_g0/g1/g2`, with counts `n_g0/g1/g2`) and the carrier odds ratio (`odds_ratio_carrier`); penetrance is implied by the liability model, not set. |
 | `--num_sim` | `1` | Number of simulated phenotypes. |
 | `--n_null` | `0` | Also write this many null phenotypes (permutations of the simulated ones) to `phenotypes_<name>.null.csv` and `<name>.null.pheno`. They are the calibration input for `phemulator score`. |
-| `--phenotype_file`, `--pheno_column`, `--pheno_iid_column` | none, none, `IID` | Spike-in mode: add the planted genetic value to a **real phenotype** (CSV/TSV) instead of to simulated noise, so the real covariate effects, relatedness and population structure are kept. With `--h2` the result is `sqrt(1-h2) z(real) + sqrt(h2) z(genetic)` (the planted part explains `h2` of the variance; `eff_scaled` is in standard deviations of the result); without it the raw effects are added in the units of the phenotype. Individuals without a value get `NA`. Not combined with `--prevalence`. Analyse the output with the same covariates and model as the real phenotype. |
+| `--phenotype_file`, `--pheno_column`, `--pheno_iid_column` | none, none, `IID` | Spike-in mode: add the introduced genetic value to a **real phenotype** (CSV/TSV) instead of to simulated noise, so the real covariate effects, relatedness and population structure are kept. With `--h2` the result is `sqrt(1-h2) z(real) + sqrt(h2) z(genetic)` (the introduced part explains `h2` of the variance; `eff_scaled` is in standard deviations of the result); without it the raw effects are added in the units of the phenotype. Individuals without a value get `NA`. Not combined with `--prevalence`. Analyse the output with the same covariates and model as the real phenotype. |
 | `--kinship_file`, `--h2_background` | none, 0 | Relatedness. `--kinship_file` is a kinship / genomic relationship matrix (PLINK 2 `--make-rel` output with its `.rel.id`, or a square CSV/TSV with the individual ids as header and first column; ids must match the BGEN samples). `--h2_background` is the share of the variance explained by a polygenic background `u ~ N(0, K)`, shared among relatives as K says. Needs `--h2`; the variance splits into `h2` (causal), `h2_background` and `1 - h2 - h2_background` (noise). With `--n_null` the null phenotypes are then drawn from background and noise only, because permuting would destroy the relatedness. Not combined with `--phenotype_file` (a real phenotype already carries its relatedness). The dense matrix limits this to a few thousand individuals. |
 | `--background_variants`, `--background_chr` | 0, `all` | Alternative to `--kinship_file`: build the background (share `--h2_background`) from this many random variants (MAF >= 0.01) of the listed chromosomes, with normal effects on standardised genotypes. Relatives share it through their genotypes, so no matrix is needed. Chromosomes that cannot be read as diploid are skipped. |
 | `--seed` | none | Random seed; the same seed and inputs give identical output. |
@@ -146,7 +146,7 @@ phemulator --bgen_file_path my_data.bgen --my_chr all --h2 0.3 --prevalence 0.1 
 ## Scoring association results against the truth <a name="scoring"></a>
 
 `phemulator score` closes the benchmarking loop: analyse the simulated phenotypes with any tool, then
-score the results against the planted truth in the JSON.
+score the results against the truth in the JSON.
 
 ```bash
 phemulator --bgen_file_path my.bgen --bed_regions_path regions.bed --my_chr all \
@@ -181,11 +181,11 @@ phemulator --bgen_file_path my.bgen --bed_regions_path genes.bed --my_chr all \
            --phenotype_file proteins.csv --pheno_column IL6 --h2 0.02 --num_sim 50 --seed 1 --out spike/
 ```
 
-Each simulated phenotype is the real one with a planted signal, together with the same truth JSON as for
-simulated phenotypes (`planted_fraction` reports the realised share of the variance). This keeps whatever
+Each simulated phenotype is the real one with an introduced signal, together with the same truth JSON as for
+simulated phenotypes (`introduced_fraction` reports the realised share of the variance). This keeps whatever
 makes the real phenotype hard (covariates, relatedness, population structure, non-Gaussian residuals),
 which a purely simulated phenotype cannot. The real signal in the same phenotype is not removed, so the
-planted region may also carry real association.
+introduced region may also carry real association.
 
 ## Python API <a name="python-api"></a>
 
