@@ -18,4 +18,5 @@ def toy(tmp_path_factory):
 def settings(toy, tmp_path):
     from phemulator.settings import Settings
     return Settings(bgen_file_path=toy["bgen"], bed_regions_path=toy["bed"], my_chr="all",
-                    out=str(tmp_path / "out"), seed=11)
+                    out=str(tmp_path / "out"),
+                    seed=int(os.environ.get("PHEMULATOR_TEST_SEED", 11)))   # vary to stress statistical tests

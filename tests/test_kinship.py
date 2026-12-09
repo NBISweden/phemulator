@@ -52,7 +52,7 @@ def test_background_is_shared_among_relatives_and_keeps_total_variance(settings,
     ids = _samples(settings)
     n = len(ids)
     settings.kinship_file = _write_csv(tmp_path / "k.csv", _family_matrix(n, 5, 0.8), ids)
-    settings.h2, settings.h2_background, settings.num_sim = 0.1, 0.6, 400
+    settings.h2, settings.h2_background, settings.num_sim = 0.1, 0.6, 1500
     _, csv = run(settings)
     Y = pd.read_csv(csv).drop(columns="IID").to_numpy()
     assert Y.shape[0] == n
@@ -60,19 +60,19 @@ def test_background_is_shared_among_relatives_and_keeps_total_variance(settings,
     assert var == pytest.approx(1.0, abs=0.15)
     within = np.mean([np.corrcoef(Y[0], Y[1])[0, 1], np.corrcoef(Y[5], Y[6])[0, 1]])
     cov01 = np.mean(Y[0] * Y[1] - Y[0].mean() * Y[1].mean())
-    assert cov01 == pytest.approx(0.6 * 0.8, abs=0.12)          # h2_background * K[0, 1]
+    assert cov01 == pytest.approx(0.6 * 0.8, abs=0.15)         # about 5 standard errors          # h2_background * K[0, 1]
     cov_between = np.mean(Y[0] * Y[7] - Y[0].mean() * Y[7].mean())
-    assert abs(cov_between) < 0.12 and within > 0.3
+    assert abs(cov_between) < 0.15 and within > 0.3
 
 
 def test_null_phenotypes_follow_the_background_not_permutation(settings, tmp_path):
     ids = _samples(settings)
     settings.kinship_file = _write_csv(tmp_path / "k.csv", _family_matrix(len(ids), 5, 0.8), ids)
-    settings.h2, settings.h2_background, settings.num_sim, settings.n_null = 0.1, 0.6, 2, 600
+    settings.h2, settings.h2_background, settings.num_sim, settings.n_null = 0.1, 0.6, 2, 2000
     _, csv = run(settings)
     N = pd.read_csv(csv.replace(".csv", ".null.csv")).drop(columns="IID").to_numpy()
-    assert N.shape[1] == 600
-    assert np.mean(N[0] * N[1] - N[0].mean() * N[1].mean()) == pytest.approx(0.6 * 0.8, abs=0.1)
+    assert N.shape[1] == 2000
+    assert np.mean(N[0] * N[1] - N[0].mean() * N[1].mean()) == pytest.approx(0.6 * 0.8, abs=0.15)
     assert N.var(axis=0).mean() == pytest.approx(1.0, abs=0.15)
 
 

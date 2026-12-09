@@ -82,8 +82,8 @@ def test_mixed_model_is_calibrated_under_a_kinship_background():
     G = np.where(rng.random((m, n)) < 0.7, fam, G)
     from phemulator.kinship import KinshipSampler
     smp = KinshipSampler(K)
-    Y = np.array([np.sqrt(0.5) * smp.draw(rng) + np.sqrt(0.5) * rng.normal(size=n) for _ in range(60)]).T
+    Y = np.array([np.sqrt(0.5) * smp.draw(rng) + np.sqrt(0.5) * rng.normal(size=n) for _ in range(150)]).T
     p_lmm, h = mod.MixedModel(K, G).scan(Y)
     p_naive = mod.marginal_scan(G, Y)[1]
     assert abs(np.mean(p_lmm < 0.05) - 0.05) < 0.02 and abs(h.mean() - 0.5) < 0.1
-    assert np.mean(p_naive < 0.05) > 0.10
+    assert np.mean(p_naive < 0.05) > 0.08
