@@ -78,6 +78,19 @@ def build_parser():
                    help="Target variance explained (0-1); overrides err_mean/err_sd and rescales effects.")
     p.add_argument("--prevalence", type=float, default=d.prevalence,
                    help="Make the trait binary: this fraction of individuals (top liability) are cases.")
+    p.add_argument("--penetrance", type=float, default=d.penetrance,
+                   help="Mendelian binary trait: carriers of any causal allele are cases with this "
+                        "probability (non-carriers: --phenocopy). Excludes --h2/--prevalence.")
+    p.add_argument("--phenocopy", type=float, default=d.phenocopy,
+                   help="Case probability of non-carriers in the Mendelian mode (default 0).")
+    p.add_argument("--n_cases", type=int, default=d.n_cases,
+                   help="Ascertainment: sample this many cases (with --n_controls) per binary "
+                        "phenotype; the rest of the cohort gets NA.")
+    p.add_argument("--n_controls", type=int, default=d.n_controls, help="See --n_cases.")
+    p.add_argument("--rare_coding", default=d.rare_coding, choices=["additive", "dominant", "recessive"],
+                   help="Genotype coding of rare causal variants in the genetic value.")
+    p.add_argument("--common_coding", default=d.common_coding,
+                   choices=["additive", "dominant", "recessive"], help="Same for common variants.")
     p.add_argument("--alpha", type=float, default=d.alpha,
                    help="Scale each effect by (2p(1-p))^(alpha/2), p = allele frequency; "
                         "-1 gives every variant about the same variance. Default: off.")
@@ -196,7 +209,7 @@ def run(S):
                    "settings": S.to_dict(), "simulations": sims}, fh, indent=2)
     phenos.to_csv(csv_path, index=False)
     pheno_path = os.path.join(S.out, S.name + ".pheno")
-    write_pheno(pheno_path, phenos, binary=S.prevalence is not None)
+    write_pheno(pheno_path, phenos, binary=S.binary)
     print(f"Wrote {json_path}, {csv_path} and {pheno_path}")
     if S.mask_causal:
         causal = sorted({v["variant_name"] for sim in sims for v in sim["variants"]})
@@ -217,7 +230,7 @@ def run(S):
                      for i in range(1, S.n_null + 1)}
         null_df = pd.DataFrame({"IID": samples, **nulls})
         null_df.to_csv(os.path.join(S.out, "phenotypes_" + S.name + ".null.csv"), index=False)
-        write_pheno(os.path.join(S.out, S.name + ".null.pheno"), null_df, binary=S.prevalence is not None)
+        write_pheno(os.path.join(S.out, S.name + ".null.pheno"), null_df, binary=S.binary)
         print(f"Wrote {S.n_null} null phenotypes to {S.name}.null.csv / .null.pheno")
     return json_path, csv_path
 

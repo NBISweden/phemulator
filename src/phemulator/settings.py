@@ -43,6 +43,17 @@ class Settings:
             (comma-separated, default ``all`` = every chromosome that can be read as diploid), with
             normal effects on the standardised genotypes. Relatives share it through their genotypes;
             no matrix is needed. Also needs ``h2_background``.
+        penetrance / phenocopy: Mendelian binary trait. An individual carrying at least one copy of
+            any causal allele is a case with probability ``penetrance``, any other with probability
+            ``phenocopy`` (default 0); there is no liability and no noise model, so ``h2``,
+            ``prevalence`` and backgrounds are not used. The prevalence follows from the carrier
+            frequency.
+        n_cases / n_controls: Case-control ascertainment of a binary trait (``prevalence`` or
+            ``penetrance``): per phenotype this many cases and controls are sampled at random from
+            the cohort; everyone else gets NA. The realised penetrance in the JSON describes the
+            whole cohort (the population), not the ascertained sample.
+        rare_coding / common_coding: How genotypes enter the genetic value: ``additive`` (0/1/2),
+            ``dominant`` (carrier of at least one effect allele = 1) or ``recessive`` (two copies = 1).
         mask_causal: Also write ``<name>.causal_variants.txt`` (one variant id per line, ready for
             ``plink2 --exclude``) so that downstream analyses can run without the causal variants and
             must find them through LD.
@@ -79,6 +90,12 @@ class Settings:
     pheno_column: str = ""
     pheno_iid_column: str = "IID"
     mask_causal: bool = False
+    penetrance: Optional[float] = None
+    phenocopy: float = 0.0
+    n_cases: int = 0
+    n_controls: int = 0
+    rare_coding: str = "additive"
+    common_coding: str = "additive"
     out: str = "./out"
     seed: Optional[int] = None
     h2: Optional[float] = None
@@ -88,6 +105,10 @@ class Settings:
     h2_background: float = 0.0
     background_variants: int = 0
     background_chr: str = "all"
+
+    @property
+    def binary(self):
+        return self.prevalence is not None or self.penetrance is not None
 
     def to_dict(self):
         return asdict(self)

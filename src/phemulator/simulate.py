@@ -132,6 +132,30 @@ def load_base_phenotype(path, column, samples, iid_column="IID"):
     return base
 
 
+CODINGS = ("additive", "dominant", "recessive")
+
+
+def code_genotype(gt, coding):
+    """Genotype as it enters the genetic value."""
+    if coding == "dominant":
+        return (gt > 0).astype(float)
+    if coding == "recessive":
+        return (gt == 2).astype(float)
+    return gt
+
+
+def ascertain(y, n_cases, n_controls, rng):
+    """Keep ``n_cases`` cases and ``n_controls`` controls (random); everyone else becomes NaN."""
+    cases, controls = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    if len(cases) < n_cases or len(controls) < n_controls:
+        raise ValueError(f"cannot ascertain {n_cases} cases and {n_controls} controls: the cohort has "
+                         f"{len(cases)} cases and {len(controls)} controls")
+    out = np.full(len(y), np.nan)
+    out[rng.choice(cases, n_cases, replace=False)] = 1.0
+    out[rng.choice(controls, n_controls, replace=False)] = 0.0
+    return out
+
+
 def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
     """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y.
 
@@ -155,6 +179,20 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
                        ("common_protective_fraction", S.common_protective_fraction)):
         if not 0 <= val <= 1:
             raise ValueError(f"{label} must be between 0 and 1, got {val}")
+    for label, val in (("rare_coding", S.rare_coding), ("common_coding", S.common_coding)):
+        if val not in CODINGS:
+            raise ValueError(f"{label} must be one of {', '.join(CODINGS)}, got {val!r}")
+    if S.penetrance is not None:
+        if not 0 < S.penetrance <= 1 or not 0 <= S.phenocopy < 1:
+            raise ValueError("penetrance must be in (0, 1] and phenocopy in [0, 1)")
+        if S.prevalence is not None or S.h2 is not None or background is not None or base is not None:
+            raise ValueError("a Mendelian trait (--penetrance) cannot be combined with --prevalence, "
+                             "--h2, a background or --phenotype_file")
+    if S.n_cases or S.n_controls:
+        if not (S.n_cases > 0 and S.n_controls > 0):
+            raise ValueError("n_cases and n_controls must both be positive")
+        if not S.binary:
+            raise ValueError("--n_cases/--n_controls need a binary trait (--prevalence or --penetrance)")
     signed = S.rare_protective_fraction > 0 or S.common_protective_fraction > 0
     rows = []
     genotypes = []
@@ -184,7 +222,7 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         rows.append(row)
         gt = fix_gt(variant[1])
         genotypes.append(gt)
-        y = y + eff * gt
+        y = y + eff * code_genotype(gt, S.rare_coding if kind == "rare" else S.common_coding)
     columns = ["variant_name", "chr", "pos", "type", "eff", "maf"] + (["protective"] if signed else [])
     introduced_fraction = None
     if base is not None:
@@ -205,6 +243,9 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         y_out[~ok] = np.nan
         introduced_fraction = float(np.var(introduced[ok]) / np.var(y_out[ok]))
         y = y_out
+    elif S.penetrance is not None:
+        carrier = np.any(np.array(genotypes) > 0, axis=0)
+        y = (rng.random(y.shape[0]) < np.where(carrier, S.penetrance, S.phenocopy)).astype(int)
     elif S.h2 is not None:
         sd_g = y.std()
         if sd_g == 0:
@@ -221,9 +262,12 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         y = y + rng.normal(S.err_mean, S.err_sd, size=y.shape[0])
     if S.prevalence is not None:
         y = (y > np.quantile(y, 1.0 - S.prevalence)).astype(int)
+    if S.binary:
         for r, gt in zip(rows, genotypes):
             r.update(realised_penetrance(gt, y))
         columns += _PENETRANCE_COLUMNS
+        if S.n_cases:
+            y = ascertain(y, S.n_cases, S.n_controls, rng)
     table = pd.DataFrame(rows, columns=columns)
     for c in _PENETRANCE_COLUMNS:
         if c in table:

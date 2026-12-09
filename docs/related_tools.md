@@ -20,6 +20,7 @@ official manual).
 | Scores association results against the truth | `phemulator score` (PLINK 2, rvtests, generic table): power, FDR, permutation-calibrated power, type I error | n/s | n/s | n/s | Benchmarking functions for GWAS methods (stated in the CRAN description) | n/s | n/s |
 | Introduced signal on a **real phenotype** (spike-in) | Yes (`--phenotype_file`) | n/s | n/s | n/s | n/s | n/s | n/s |
 | Effects of mixed sign per class | Yes (`--rare/common_protective_fraction`) | n/s | n/s | n/s | n/s | Effect-size distributions (sign not stated) | n/s |
+| Mendelian penetrance, case-control ascertainment, dominant/recessive coding | Yes (`--penetrance/--phenocopy`, `--n_cases/--n_controls`, `--*_coding`) | n/s | n/s | n/s | n/s | n/s | n/s |
 | Multiple traits / pleiotropy | No | n/s | n/s | **Yes** | n/s | **Yes** (multivariate normal) | No |
 | Infinitesimal / kinship component | No | n/s | n/s | **Yes** (kinship matrix) | **Yes** | n/s | No |
 | Dominance / epistasis | No (additive) | n/s | n/s | n/s | n/s | Not yet (additive; planned) | n/s |

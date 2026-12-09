@@ -367,3 +367,75 @@ def test_spike_in_errors_are_clear(settings, tmp_path):
     settings.pheno_iid_column, settings.prevalence = "IID", 0.2
     with pytest.raises(ValueError, match="prevalence"):
         run(settings)
+
+
+def _genotypes_of(settings, sim):
+    from pybgen import PyBGEN
+    with PyBGEN(settings.bgen_file_path) as bgen:
+        return np.array([fix_gt(bgen.get_variant(v["variant_name"])[0][1]) for v in sim["variants"]])
+
+
+def test_mendelian_trait_follows_carrier_status(settings):
+    settings.penetrance, settings.phenocopy, settings.num_sim = 0.8, 0.05, 6
+    json_path, csv_path = run(settings)
+    Y = pd.read_csv(csv_path).drop(columns="IID")
+    for k, sim in enumerate(_read(json_path)["simulations"], start=1):
+        carrier = (_genotypes_of(settings, sim) > 0).any(axis=0)
+        y = Y[f"y_{k}"].to_numpy()
+        assert set(np.unique(y)) <= {0, 1}
+        n_c, n_n = carrier.sum(), (~carrier).sum()
+        if n_c >= 20:
+            assert abs(y[carrier].mean() - 0.8) < 4 * np.sqrt(0.16 / n_c) + 0.02
+        assert abs(y[~carrier].mean() - 0.05) < 4 * np.sqrt(0.05 * 0.95 / n_n) + 0.02
+        assert "penetrance_g0" in sim["variants"][0]
+    assert "2" in open(json_path.replace(".json", ".pheno")).read()      # coded 1/2
+
+
+def test_mendelian_trait_rejects_incompatible_options(settings):
+    settings.penetrance, settings.h2 = 0.5, 0.1
+    with pytest.raises(ValueError, match="Mendelian"):
+        run(settings)
+    settings.h2, settings.penetrance = None, 1.5
+    with pytest.raises(ValueError, match="penetrance"):
+        run(settings)
+
+
+def test_ascertainment_keeps_exact_numbers_and_na_elsewhere(settings):
+    settings.prevalence, settings.h2, settings.num_sim = 0.3, 0.3, 4
+    settings.n_cases, settings.n_controls = 8, 12
+    json_path, csv_path = run(settings)
+    Y = pd.read_csv(csv_path).drop(columns="IID")
+    assert ((Y == 1).sum() == 8).all() and ((Y == 0).sum() == 12).all()
+    assert Y.notna().sum().eq(20).all()
+    text = open(json_path.replace(".json", ".pheno")).read()
+    assert "NA" in text and "\t2" in text
+    # penetrance in the JSON describes the whole cohort, whose case fraction is the prevalence
+    v = _read(json_path)["simulations"][0]["variants"][0]
+    assert v["n_g0"] + v["n_g1"] + v["n_g2"] == len(Y)
+    settings.n_cases = 10_000
+    with pytest.raises(ValueError, match="cannot ascertain"):
+        run(settings)
+    settings.n_cases, settings.prevalence, settings.h2 = 5, None, None
+    with pytest.raises(ValueError, match="binary"):
+        run(settings)
+
+
+def test_dominant_and_recessive_coding_change_the_genetic_value(settings):
+    settings.num_sim, settings.num_rare, settings.num_common = 3, 0, 2
+    base_json, base_csv = run(settings)
+    outs = {}
+    for coding in ("dominant", "recessive"):
+        settings.out = settings.out + "_" + coding
+        settings.common_coding = coding
+        outs[coding] = run(settings)
+    sim0 = _read(base_json)["simulations"][0]
+    gt = _genotypes_of(settings, sim0)
+    eff = np.array([v["eff"] for v in sim0["variants"]])
+    y_add = pd.read_csv(base_csv)["y_1"].to_numpy()
+    for coding, fn in (("dominant", lambda g: (g > 0) * 1.0), ("recessive", lambda g: (g == 2) * 1.0)):
+        y = pd.read_csv(outs[coding][1])["y_1"].to_numpy()
+        expected = y_add - (eff[:, None] * gt).sum(0) + (eff[:, None] * fn(gt)).sum(0)
+        assert np.allclose(y, expected, atol=1e-9)
+    settings.common_coding = "codominant"
+    with pytest.raises(ValueError, match="common_coding"):
+        run(settings)
