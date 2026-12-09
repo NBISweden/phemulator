@@ -5,6 +5,7 @@ src/phemulator/__init__.py
 src/phemulator/__main__.py
 src/phemulator/bed.py
 src/phemulator/bgen_index.py
+src/phemulator/classes.py
 src/phemulator/cli.py
 src/phemulator/curves.py
 src/phemulator/genotypes.py
@@ -18,9 +19,11 @@ src/phemulator.egg-info/dependency_links.txt
 src/phemulator.egg-info/entry_points.txt
 src/phemulator.egg-info/requires.txt
 src/phemulator.egg-info/top_level.txt
+tests/test_classes.py
 tests/test_config.py
 tests/test_curves.py
 tests/test_kinship.py
+tests/test_nonadditive.py
 tests/test_pipeline.py
 tests/test_score.py
 tests/test_unit.py

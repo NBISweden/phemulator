@@ -20,10 +20,11 @@ official manual).
 | Scores association results against the truth | `phemulator score` (PLINK 2, rvtests, generic table): power, FDR, permutation-calibrated power, type I error | n/s | n/s | n/s | Benchmarking functions for GWAS methods (stated in the CRAN description) | n/s | n/s |
 | Introduced signal on a **real phenotype** (spike-in) | Yes (`--phenotype_file`) | n/s | n/s | n/s | n/s | n/s | n/s |
 | Effects of mixed sign per class | Yes (`--rare/common_protective_fraction`) | n/s | n/s | n/s | n/s | Effect-size distributions (sign not stated) | n/s |
-| Mendelian penetrance, case-control ascertainment, dominant/recessive coding | Yes (`--penetrance/--phenocopy`, `--n_cases/--n_controls`, `--*_coding`) | n/s | n/s | n/s | n/s | n/s | n/s |
+| Mendelian penetrance, case-control ascertainment | Yes (`--penetrance/--phenocopy`, `--n_cases/--n_controls`) | n/s | n/s | n/s | n/s | n/s | n/s |
+| Effect classes defined by variant annotation | Yes (`--annotation_file`, `--class`: label, MAF range, effect distribution, sign, coding per class) | n/s | n/s | n/s | n/s | n/s | n/s |
 | Multiple traits / pleiotropy | No | n/s | n/s | **Yes** | n/s | **Yes** (multivariate normal) | No |
 | Infinitesimal / kinship component | No | n/s | n/s | **Yes** (kinship matrix) | **Yes** | n/s | No |
-| Dominance / epistasis | No (additive) | n/s | n/s | n/s | n/s | Not yet (additive; planned) | n/s |
+| Dominance / epistasis | Yes: any genotype coding (`0:1:0`, dominant, recessive ...) and pairwise product epistasis (`--epistasis`); the realised additive/dominance/epistatic variance shares are written to the JSON | n/s | n/s | n/s | n/s | Not yet (additive; planned) | n/s |
 
 ## Where phemulator fits
 
@@ -32,8 +33,9 @@ variants are drawn from user-defined regions (for example coding sequence) with 
 effect-size distributions for rare and common variants, which is what rare-variant and
 region-based tests (burden, SKAT) need to be benchmarked on. The truth is written out
 with every run, together with the settings and seed, so a simulation can be reproduced and a
-tool's output checked against it. It is deliberately simple: additive effects, one trait, and
-no polygenic background; where those are needed, PhenotypeSimulator, simtrait or tstrait cover
+tool's output checked against it. It is deliberately simple: one trait, a sparse set of causal
+variants with additive, dominance or pairwise-product effects, and an optional kinship-shaped
+polygenic background; where several traits or a full infinitesimal model are needed, PhenotypeSimulator, simtrait or tstrait cover
 them (tstrait additionally has a continuous MAF-dependent effect-size model, where
 phemulator uses a rare/common threshold).
 
