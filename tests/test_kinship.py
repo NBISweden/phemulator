@@ -60,7 +60,7 @@ def test_background_is_shared_among_relatives_and_keeps_total_variance(settings,
     assert var == pytest.approx(1.0, abs=0.15)
     within = np.mean([np.corrcoef(Y[0], Y[1])[0, 1], np.corrcoef(Y[5], Y[6])[0, 1]])
     cov01 = np.mean(Y[0] * Y[1] - Y[0].mean() * Y[1].mean())
-    assert cov01 == pytest.approx(0.6 * 0.8, abs=0.15)         # about 5 standard errors          # h2_background * K[0, 1]
+    assert cov01 == pytest.approx(0.6 * 0.8, abs=0.15)  # h2_background * K[0, 1]; about 5 standard errors
     cov_between = np.mean(Y[0] * Y[7] - Y[0].mean() * Y[7].mean())
     assert abs(cov_between) < 0.15 and within > 0.3
 
