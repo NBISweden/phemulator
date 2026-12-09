@@ -81,7 +81,8 @@ def ascertainment(args, bgen):
     return [{"block": "ascertainment", "check": "cases per phenotype (all equal)", "expected": nc,
              "observed": float(cases.mean()), "z": float(cases.max() - cases.min()), "n": len(cases)},
             {"block": "ascertainment", "check": "controls per phenotype (all equal)", "expected": nn,
-             "observed": float(controls.mean()), "z": float(controls.max() - controls.min()), "n": len(cases)},
+             "observed": float(controls.mean()), "z": float(controls.max() - controls.min()),
+             "n": len(cases)},
             {"block": "ascertainment", "check": "missing per phenotype", "expected": total - nc - nn,
              "observed": float(na.mean()), "z": float(na.max() - na.min()), "n": len(cases)}]
 
@@ -102,7 +103,8 @@ def coding(args, bgen):
                 continue
             for k in (0, 1, 2):
                 m[k].append(y[g == k].mean())
-        d_obs = (float(np.mean(np.array(m[1]) - np.array(m[0]))), float(np.mean(np.array(m[2]) - np.array(m[1]))))
+        m = {k: np.array(v) for k, v in m.items()}
+        d_obs = (float(np.mean(m[1] - m[0])), float(np.mean(m[2] - m[1])))
         for lab, e, o in (("mean(g=1) - mean(g=0)", d01, d_obs[0]), ("mean(g=2) - mean(g=1)", d12, d_obs[1])):
             rows.append({"block": f"coding {mode}", "check": lab, "expected": e, "observed": o,
                          "z": o - e, "n": len(m[0])})
@@ -113,7 +115,8 @@ def classes(args, bgen):
     ann = os.path.join(args.outdir, "annotation.tsv")
     rng = np.random.default_rng(args.seed)
     with open_genotypes(args.bgen) as b:
-        infos = [v[0] for v in b.iter_variants_in_region("1", 0, 400_000_000)]   # the scan covers chromosome 1
+        # the scan covers chromosome 1
+        infos = [v[0] for v in b.iter_variants_in_region("1", 0, 400_000_000)]
     labels = rng.choice(["lof", "missense", "synonymous"], size=len(infos), p=[0.1, 0.4, 0.5])
     pd.DataFrame({"variant_id": [i.name for i in infos], "class": labels}).to_csv(ann, sep="\t", index=False)
     by_label = dict(zip([i.name for i in infos], labels))
