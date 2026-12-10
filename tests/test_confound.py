@@ -83,3 +83,15 @@ def test_cli_roundtrip_through_config(toy, tmp_path):
     b = json.load(open(tmp_path / "b" / "c.json"))
     assert [s["confounder_weights"] for s in a["simulations"]] == \
            [s["confounder_weights"] for s in b["simulations"]]
+
+
+def test_ld_prune_removes_redundant_variants_and_keeps_structure():
+    from phemulator.confound import ld_prune
+    rng = np.random.default_rng(3)
+    G, group = _structured_genotypes(rng, n=600, m=200)
+    dup = np.repeat(G, 3, axis=0)                     # every variant appears three times in a row
+    kept = ld_prune(dup, 0.5)
+    assert 150 <= len(kept) <= 200 and np.all(kept % 3 == 0)   # one copy of each (a few drop by chance)
+    pc = PCConfounder(dup, 2, ld_prune_r2=0.5)
+    assert 150 <= pc.n_variants <= 200
+    assert abs(np.corrcoef(pc.pcs[:, 0], group)[0, 1]) > 0.9

@@ -85,6 +85,8 @@ def main(argv=None):
     ap.add_argument("--h2", type=float, default=0.02)
     ap.add_argument("--h2-confound", type=float, nargs="+", default=[0.0, 0.1, 0.3])
     ap.add_argument("--pcs", type=int, default=5, help="PCs the confounder is built from")
+    ap.add_argument("--ld-prune", type=float, default=0.0,
+                    help="r^2 for LD-pruning the variants the confounder's PCs are computed from")
     ap.add_argument("--n-sim", type=int, default=100)
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args(argv)
@@ -106,7 +108,8 @@ def main(argv=None):
         name = f"conf_{hc:g}"
         S = Settings(bgen_file_path=a.bgen, bed_regions_path=a.bed, my_chr=a.chr, h2=a.h2, num_rare=2,
                      num_common=0, num_sim=a.n_sim, n_null=a.n_sim, seed=a.seed, out=raw, name=name,
-                     **({"h2_confound": hc, "confound_pcs": a.pcs} if hc > 0 else {}))
+                     **({"h2_confound": hc, "confound_pcs": a.pcs,
+                                                  "confound_ld_prune": a.ld_prune} if hc > 0 else {}))
         json_path, csv_path = run(S)
         truth = read_truth(json_path)
         pheno, null = os.path.join(raw, name + ".pheno"), os.path.join(raw, name + ".null.pheno")

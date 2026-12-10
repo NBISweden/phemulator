@@ -71,9 +71,10 @@ class Settings:
             rare/common pair (num_rare, rare_eff_mean, ... are then ignored).
         epistasis: Interaction definitions (num, eff_mean, eff_std_dev, among): pairs of causal variants
             whose coded genotypes multiply, added to the genetic value (see :mod:`phemulator.classes`).
-        h2_confound / confound_pcs / confound_variants / confound_chr: Confounding by population
-            structure: a share ``h2_confound`` of the variance follows ``confound_pcs`` principal components
-            computed from ``confound_variants`` random variants (see :mod:`phemulator.confound`).
+        h2_confound / confound_pcs / confound_variants / confound_chr / confound_ld_prune: Confounding by
+            population structure: a share ``h2_confound`` of the variance follows ``confound_pcs``
+            principal components computed from ``confound_variants`` random variants (LD-pruned at r^2
+            ``confound_ld_prune`` if > 0; see :mod:`phemulator.confound`).
         alpha: If set, every drawn effect is multiplied by ``(2 p (1 - p)) ** (alpha / 2)``
             (``p`` = the variant's allele frequency), a continuous frequency dependence on top
             of the rare/common distributions. ``alpha = -1`` makes every variant explain about
@@ -119,6 +120,7 @@ class Settings:
     confound_pcs: int = 0
     confound_variants: int = 10000
     confound_chr: str = "all"
+    confound_ld_prune: float = 0.0
     annotation_file: str = ""
     classes: Optional[list] = None
     epistasis: Optional[list] = None

@@ -8,6 +8,11 @@
 - `workflows/validate_confounding.py` and `workflows/results/confounding_1000g/` (1000 Genomes, PLINK 2):
   unadjusted lambda_GC 3.2 / 6.5 at h2_confound 0.1 / 0.3; adjustment with phemulator's own PCs restores
   1.00; PCs from `plink2 --pca` on LD-pruned variants leave lambda_GC 1.09 / 1.21.
+- `--confound_ld_prune R2` prunes the variants before the PCA; `workflows/confounding_pc_sweep.py` shows why
+  independent PCs fall short: PCs 3-5 of the unpruned 4 Mb segment mostly reflect local LD (PCs from all
+  MAF >= 0.01 variants: lambda_GC 1.02 with 10 PCs; LD-pruned PCs 1.21 even with 10, 1.11 with 50). With
+  pruning the confounder's PCs are more ancestry-like but a 4 Mb segment (1,493 pruned variants) does not
+  reproduce PCs 3+ well either (lambda_GC 1.16 with 5 independent PCs, 1.06 with 50).
 - `phemulator score` reads PLINK 2 results with the fast tab-delimited parser.
 
 ## 2.2.0 - 2026-12-09

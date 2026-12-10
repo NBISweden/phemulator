@@ -78,6 +78,9 @@ def build_parser():
                    help="Random variants the principal components are computed from (default 10000).")
     p.add_argument("--confound_chr", default=d.confound_chr,
                    help="Chromosomes these variants are drawn from (default all).")
+    p.add_argument("--confound_ld_prune", type=float, default=d.confound_ld_prune,
+                   help="LD-prune the variants at this r^2 before the PCA (0 = off, default). Makes the "
+                        "PCs reflect ancestry rather than local LD, as in a standard PCA.")
     p.add_argument("--h2_background", type=float, default=d.h2_background,
                    help="Share of the variance explained by the kinship background (needs --h2 and "
                         "--kinship_file; h2 + h2_background < 1).")
@@ -243,7 +246,8 @@ def run(S):
                 sys.exit("--h2_confound cannot be combined with --phenotype_file or --penetrance")
             try:
                 confounder = PCConfounder(read_background_variants(
-                    S.bgen_file_path, S.confound_variants, S.confound_chr, rng), S.confound_pcs)
+                    S.bgen_file_path, S.confound_variants, S.confound_chr, rng), S.confound_pcs,
+                    S.confound_ld_prune)
             except (OSError, ValueError) as exc:
                 sys.exit(f"confounder: {exc}")
             print(f"Confounder: {confounder.k} principal components of {confounder.n_variants} variants "
@@ -276,7 +280,8 @@ def run(S):
               "settings": S.to_dict(), "simulations": sims}
     if confounder is not None:
         record["confounder"] = {"n_pcs": confounder.k, "n_variants": confounder.n_variants,
-                                "h2_confound": S.h2_confound, "pc_variance_share": confounder.explained,
+                                "ld_prune_r2": S.confound_ld_prune, "h2_confound": S.h2_confound,
+                                "pc_variance_share": confounder.explained,
                                 "pcs_file": S.name + ".pcs.txt"}
         pcs = pd.DataFrame(confounder.pcs, columns=[f"PC{j + 1}" for j in range(confounder.k)])
         pcs.insert(0, "#IID", samples)

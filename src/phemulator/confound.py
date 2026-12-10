@@ -11,11 +11,29 @@ enough of the same PCs removes it; one that does not is inflated.
 import numpy as np
 
 
+def ld_prune(geno, r2_max, window=50):
+    """Indices of variants kept by greedy LD pruning: a variant is dropped if r^2 with any kept variant among
+    the previous ``window`` rows exceeds ``r2_max``. Rows are assumed to be in genomic order."""
+    geno = np.asarray(geno, dtype=np.float64)
+    p = geno.mean(axis=1) / 2.0
+    sd = np.sqrt(2 * p * (1 - p))
+    z = np.where(sd[:, None] > 0, (geno - 2 * p[:, None]) / np.where(sd > 0, sd, 1)[:, None], 0.0)
+    kept = []
+    for i in range(len(z)):
+        near = [j for j in kept if i - j <= window]
+        if near and np.max((z[near] @ z[i] / z.shape[1]) ** 2) > r2_max:
+            continue
+        kept.append(i)
+    return np.array(kept, dtype=int)
+
+
 class PCConfounder:
     """Top ``k`` principal components of a variants x individuals genotype matrix (0/1/2)."""
 
-    def __init__(self, geno, k):
+    def __init__(self, geno, k, ld_prune_r2=0.0):
         geno = np.asarray(geno, dtype=np.float64)
+        if ld_prune_r2 > 0:
+            geno = geno[ld_prune(geno, ld_prune_r2)]
         if k < 1:
             raise ValueError("--confound_pcs must be at least 1")
         p = geno.mean(axis=1) / 2.0
