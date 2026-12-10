@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.3.0 - 2026-12-10
 
 - Confounding by population structure: `--h2_confound` adds a trait component that follows the top
   `--confound_pcs` principal components of random variants (`--confound_variants`, `--confound_chr`);

@@ -8,6 +8,6 @@ authors:
     affiliation: "National Bioinformatics Infrastructure Sweden (NBIS), Uppsala University"
 repository-code: "https://github.com/NBISweden/phemulator"
 license: GPL-3.0-only
-version: 2.2.0
+version: 2.3.0
 keywords: [phenotype simulation, GWAS, rare variants, benchmarking, BGEN]
-date-released: 2026-12-09
+date-released: 2026-12-10
