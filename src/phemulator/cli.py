@@ -12,6 +12,7 @@ import pandas as pd
 
 from . import __version__, classes
 from .bed import read_bed_file
+from .confound import PCConfounder
 from .genotypes import open_genotypes
 from .kinship import KinshipSampler, VariantBackground, read_background_variants, read_kinship
 from .settings import Settings
@@ -67,6 +68,16 @@ def build_parser():
     p.add_argument("--background_chr", default=d.background_chr,
                    help="Chromosomes the background variants are drawn from (comma-separated, "
                         "default all).")
+    p.add_argument("--h2_confound", type=float, default=d.h2_confound,
+                   help="Share of the variance that follows the genotype principal components "
+                        "(confounding by population structure; needs --h2 and --confound_pcs; "
+                        "h2 + h2_background + h2_confound < 1). Writes <name>.pcs.txt.")
+    p.add_argument("--confound_pcs", type=int, default=d.confound_pcs,
+                   help="Number of principal components the confounder is built from.")
+    p.add_argument("--confound_variants", type=int, default=d.confound_variants,
+                   help="Random variants the principal components are computed from (default 10000).")
+    p.add_argument("--confound_chr", default=d.confound_chr,
+                   help="Chromosomes these variants are drawn from (default all).")
     p.add_argument("--h2_background", type=float, default=d.h2_background,
                    help="Share of the variance explained by the kinship background (needs --h2 and "
                         "--kinship_file; h2 + h2_background < 1).")
@@ -222,6 +233,22 @@ def run(S):
                           f"h2_background = {S.h2_background}.")
             except (OSError, ValueError) as exc:
                 sys.exit(f"background: {exc}")
+        confounder = None
+        if S.h2_confound > 0 or S.confound_pcs:
+            if not (S.h2_confound > 0 and S.confound_pcs > 0):
+                sys.exit("--h2_confound (> 0) must be given together with --confound_pcs (>= 1)")
+            if S.h2 is None or S.h2 + S.h2_background + S.h2_confound >= 1:
+                sys.exit("--h2_confound needs --h2, with h2 + h2_background + h2_confound < 1")
+            if S.phenotype_file or S.penetrance is not None:
+                sys.exit("--h2_confound cannot be combined with --phenotype_file or --penetrance")
+            try:
+                confounder = PCConfounder(read_background_variants(
+                    S.bgen_file_path, S.confound_variants, S.confound_chr, rng), S.confound_pcs)
+            except (OSError, ValueError) as exc:
+                sys.exit(f"confounder: {exc}")
+            print(f"Confounder: {confounder.k} principal components of {confounder.n_variants} variants "
+                  f"({100 * sum(confounder.explained):.1f}% of the genotype variance), "
+                  f"h2_confound = {S.h2_confound}.")
         picks = rng.integers(len(valid), size=S.num_sim)
         ycols = {}
         sims = []
@@ -229,12 +256,13 @@ def run(S):
             region = valid[idx]
             print(f"Simulation {i} of {S.num_sim}: region {region['region_name']}")
             res = simulate_phenotype(bgen, select_variants(bgen, region, S, rng, annotation), S, rng,
-                                     base=base, background=background)
+                                     base=base, background=background, confounder=confounder)
             ycols[f"y_{i}"] = res["y"]
             sim = {"phenotype": f"y_{i}", "region": region,
                    "variants": res["variants_data"].to_dict(orient="records"),
                    "y_mean": float(np.nanmean(res["y"])), "y_sd": float(np.nanstd(res["y"]))}
-            for key in ("variance_partition", "epistatic_pairs"):
+            for key in ("variance_partition", "epistatic_pairs", "confounder_weights",
+                        "confounder_share"):
                 if key in res:
                     sim[key] = res[key]
             if "introduced_fraction" in res:
@@ -244,9 +272,17 @@ def run(S):
     phenos = pd.DataFrame({"IID": samples, **ycols})
     json_path = os.path.join(S.out, S.name + ".json")
     csv_path = os.path.join(S.out, "phenotypes_" + S.name + ".csv")
+    record = {"schema_version": SCHEMA_VERSION, "phemulator_version": __version__,
+              "settings": S.to_dict(), "simulations": sims}
+    if confounder is not None:
+        record["confounder"] = {"n_pcs": confounder.k, "n_variants": confounder.n_variants,
+                                "h2_confound": S.h2_confound, "pc_variance_share": confounder.explained,
+                                "pcs_file": S.name + ".pcs.txt"}
+        pcs = pd.DataFrame(confounder.pcs, columns=[f"PC{j + 1}" for j in range(confounder.k)])
+        pcs.insert(0, "#IID", samples)
+        pcs.to_csv(os.path.join(S.out, S.name + ".pcs.txt"), sep="\t", index=False, float_format="%.6g")
     with open(json_path, "w") as fh:
-        json.dump({"schema_version": SCHEMA_VERSION, "phemulator_version": __version__,
-                   "settings": S.to_dict(), "simulations": sims}, fh, indent=2)
+        json.dump(record, fh, indent=2)
     phenos.to_csv(csv_path, index=False)
     pheno_path = os.path.join(S.out, S.name + ".pheno")
     write_pheno(pheno_path, phenos, binary=S.binary)
@@ -258,11 +294,17 @@ def run(S):
             fh.writelines(f"{c}\n" for c in causal)
         print(f"Wrote {len(causal)} causal variant ids to {mask_path}")
     if S.n_null > 0:
-        if background is not None:     # same relatedness, no causal variants (permuting would destroy it)
+        if background is not None or confounder is not None:
+            # same relatedness and structure, no causal variants (permuting would destroy them)
             nulls = {}
+            h2_bg = S.h2_background if background is not None else 0.0
+            h2_cf = S.h2_confound if confounder is not None else 0.0
             for i in range(1, S.n_null + 1):
-                liab = (np.sqrt(S.h2_background) * background.draw(rng)
-                        + rng.normal(0.0, np.sqrt(1.0 - S.h2_background), size=background.n))
+                liab = rng.normal(0.0, np.sqrt(1.0 - h2_bg - h2_cf), size=len(samples))
+                if background is not None:
+                    liab = liab + np.sqrt(h2_bg) * background.draw(rng)
+                if confounder is not None:
+                    liab = liab + np.sqrt(h2_cf) * confounder.draw(rng)[0]
                 nulls[f"n_{i}"] = ((liab > np.quantile(liab, 1.0 - S.prevalence)).astype(int)
                                    if S.prevalence is not None else liab)
         else:

@@ -215,7 +215,7 @@ def ascertain(y, n_cases, n_controls, rng):
     return out
 
 
-def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
+def simulate_phenotype(bgen, variants, S, rng, base=None, background=None, confounder=None):
     """y = sum(effect * genotype) + per-individual noise; returns region, variants table, y.
 
     With ``base`` (a real phenotype aligned to the samples, see :func:`load_base_phenotype`) the
@@ -229,6 +229,13 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
                              "(a real phenotype already carries its relatedness)")
         if not 0 <= S.h2_background < 1 - S.h2:
             raise ValueError("h2 + h2_background must be below 1")
+    if confounder is not None:
+        if S.h2 is None or base is not None or S.penetrance is not None:
+            raise ValueError("--h2_confound needs --h2 and cannot be combined with --phenotype_file "
+                             "or --penetrance")
+        bg = S.h2_background if background is not None else 0.0
+        if not 0 < S.h2_confound < 1 - S.h2 - bg:
+            raise ValueError("h2 + h2_background + h2_confound must be below 1")
     if base is not None and S.prevalence is not None:
         raise ValueError("spike-in on a real phenotype cannot be combined with --prevalence")
     for label, val in (("h2", S.h2), ("prevalence", S.prevalence)):
@@ -358,9 +365,15 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
             r["eff_scaled"] = r["eff"] * scale
         columns.append("eff_scaled")
         h2_bg = S.h2_background if background is not None else 0.0
-        y = (y - y.mean()) * scale + rng.normal(0.0, np.sqrt(1.0 - S.h2 - h2_bg), size=y.shape[0])
+        h2_cf = S.h2_confound if confounder is not None else 0.0
+        y = (y - y.mean()) * scale + rng.normal(0.0, np.sqrt(1.0 - S.h2 - h2_bg - h2_cf), size=y.shape[0])
         if background is not None:
             y = y + np.sqrt(h2_bg) * background.draw(rng)
+        if confounder is not None:
+            c, weights = confounder.draw(rng)
+            y = y + np.sqrt(h2_cf) * c
+            confounder_out = {"confounder_weights": [float(w) for w in weights],
+                              "confounder_share": float(h2_cf * np.var(c) / np.var(y))}
     else:
         y = y + rng.normal(S.err_mean, S.err_sd, size=y.shape[0])
     if S.prevalence is not None:
@@ -380,6 +393,8 @@ def simulate_phenotype(bgen, variants, S, rng, base=None, background=None):
         out["introduced_fraction"] = introduced_fraction
     if partition is not None:
         out["variance_partition"] = partition
+    if confounder is not None:
+        out.update(confounder_out)
     if pairs:
         out["epistatic_pairs"] = pairs
     return out
