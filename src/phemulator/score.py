@@ -86,7 +86,8 @@ def read_regions(path):
 
 def read_variant_results(path, fmt="plink2", id_col=None, p_col=None, chrom_col=None, pos_col=None):
     """One row per variant: id, chrom, pos, p."""
-    t = pd.read_csv(path, sep=None, engine="python")
+    # PLINK 2 files are tab-delimited: the fast C parser; other tables are sniffed
+    t = pd.read_csv(path, sep="\t") if fmt == "plink2" else pd.read_csv(path, sep=None, engine="python")
     if fmt == "plink2":
         t = t.rename(columns={"#CHROM": "chrom", "POS": "pos", "ID": "id", "P": "p"})
         if "TEST" in t:

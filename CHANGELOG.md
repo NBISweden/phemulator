@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Confounding by population structure: `--h2_confound` adds a trait component that follows the top
+  `--confound_pcs` principal components of random variants (`--confound_variants`, `--confound_chr`);
+  null phenotypes carry it; the PCs are written to `<name>.pcs.txt` for `plink2 --covar`.
+- `workflows/validate_confounding.py` and `workflows/results/confounding_1000g/` (1000 Genomes, PLINK 2):
+  unadjusted lambda_GC 3.2 / 6.5 at h2_confound 0.1 / 0.3; adjustment with phemulator's own PCs restores
+  1.00; PCs from `plink2 --pca` on LD-pruned variants leave lambda_GC 1.09 / 1.21.
+- `phemulator score` reads PLINK 2 results with the fast tab-delimited parser.
+
 ## 2.2.0 - 2026-12-09
 
 Added
